@@ -88,10 +88,11 @@
 .lp-workspace-head strong, .lp-config-head strong { font-size: 16px; }
 .lp-config-head strong { margin-right: auto; }
 .lp-workspace-head span, .lp-config-head span { font-size: 12px; font-weight: 700; color: var(--lp-green); background: var(--lp-green-soft); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
-.lp-workspace h4, .lp-config h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--lp-muted); margin: 14px 0 10px; }
+.lp-config h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--lp-muted); margin: 14px 0 10px; }
 /* Information only: flat fills with no border or hover, so these don't read as selectable. */
 .lp-avail { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; font-size: 12px; font-weight: 600; }
 .lp-avail li { padding: 5px 11px; border-radius: 999px; background: var(--lp-bg); }
+.lp-avail + .lp-avail { margin-top: 12px; }
 .lp-avail--included li { background: var(--lp-green-soft); }
 .lp-avail--included li::before { content: "✓ " / ""; color: var(--lp-green); font-weight: 800; }
 .lp-workspace-foot { margin: 22px -26px -26px; padding: 18px 26px 22px; background: var(--lp-bg); border-radius: 0 0 22px 22px; display: grid; gap: 12px; text-align: center; font-size: 13px; color: var(--lp-muted); }
@@ -121,6 +122,25 @@ html:has(.lp-modal[open]) { overflow: hidden; }
 .lp-mod:disabled { cursor: default; }
 .lp-included { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--lp-green); }
 .lp-config-demo { margin-top: 12px; width: 100%; justify-content: center; }
+
+/* Demo request form, in its popup */
+.lp-demo-form { display: grid; gap: 13px; position: relative; }
+.lp-demo-form p { font-size: 14px; color: var(--lp-muted); }
+.lp-demo-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.lp-demo-form label em { font-style: normal; font-weight: 500; color: var(--lp-muted); }
+.lp-demo-form label input, .lp-demo-form textarea { width: 100%; font: inherit; font-size: 15px; font-weight: 500; color: var(--lp-text); background: #fff; border: 1.5px solid var(--lp-line); border-radius: 10px; padding: 9px 12px; }
+.lp-demo-form textarea { resize: vertical; }
+.lp-demo-form label input:focus-visible, .lp-demo-form textarea:focus-visible { outline: 3px solid rgba(34, 197, 94, 0.5); outline-offset: 1px; border-color: var(--lp-green); }
+.lp-demo-form [aria-invalid="true"] { border-color: #dc2626; }
+.lp-demo-form .lp-demo-error { color: #b91c1c; font-weight: 600; }
+.lp-demo-error a { text-decoration: underline; }
+.lp-demo-form .lp-btn:disabled { opacity: 0.6; cursor: default; transform: none; }
+.lp-demo-form small { font-size: 12px; color: var(--lp-muted); text-align: center; }
+.lp-demo-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.lp-demo-done { display: grid; justify-items: center; gap: 10px; padding: 12px 0 4px; text-align: center; }
+.lp-demo-done svg { color: var(--lp-green); }
+.lp-demo-done p { font-size: 14px; color: var(--lp-muted); }
+.lp-demo-done .lp-btn { margin-top: 8px; }
 
 /* Price estimate */
 .lp-price { margin-top: 16px; padding: 14px; background: var(--lp-bg); border-radius: 14px; }

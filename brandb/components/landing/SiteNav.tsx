@@ -33,7 +33,7 @@ export default function SiteNav() {
             Jobs
           </a>
           {/* The header buttons are hidden on small screens, so these live in the menu there. */}
-          <DemoLink className="lp-nav-link lp-nav-mobile-only" showIcon={false} />
+          <DemoLink className="lp-nav-link lp-nav-mobile-only" showIcon={false} onClick={close} />
         </nav>
 
         <div className="lp-nav-cta">

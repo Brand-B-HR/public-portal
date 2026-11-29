@@ -153,7 +153,7 @@ export const contactDetails = {
   address: "42 Galle Road, Colombo 03, Sri Lanka",
 };
 
-/** Until there is a booking form, a demo request is an email to the team. */
+/** The way to ask for a demo when the form cannot be used: an email to the team. */
 export const demoRequestUrl = `mailto:${contactDetails.email}?subject=${encodeURIComponent(
   "Brand B HR demo request",
 )}`;

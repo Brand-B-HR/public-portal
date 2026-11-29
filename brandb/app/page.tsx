@@ -1,4 +1,5 @@
 import CtaSection from "@/components/landing/CtaSection";
+import DemoRequestProvider from "@/components/landing/DemoRequestProvider";
 import FaqSection from "@/components/landing/FaqSection";
 import HeroSection from "@/components/landing/HeroSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
@@ -12,17 +13,19 @@ import "./landing.css";
 export default function Home() {
   return (
     <div className="lp" id="top">
-      <SiteNav />
-      <main>
-        <HeroSection />
-        <WhySection />
-        <ModulesSection />
-        <PricingSection />
-        <HowItWorksSection />
-        <FaqSection />
-        <CtaSection />
-      </main>
-      <SiteFooter />
+      <DemoRequestProvider>
+        <SiteNav />
+        <main>
+          <HeroSection />
+          <WhySection />
+          <ModulesSection />
+          <PricingSection />
+          <HowItWorksSection />
+          <FaqSection />
+          <CtaSection />
+        </main>
+        <SiteFooter />
+      </DemoRequestProvider>
     </div>
   );
 }

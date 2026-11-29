@@ -56,15 +56,14 @@ export default function WorkspaceCard() {
           {starting && starting.trialDays > 0 && <span>{starting.trialDays}-day free trial</span>}
         </div>
 
-        <h4>Included in every plan</h4>
-        <ul className="lp-avail lp-avail--included">
+        {/* The ticks are decorative CSS, so the labels tell screen readers which list is which. */}
+        <ul className="lp-avail lp-avail--included" aria-label="Included in every plan">
           {included.map((m) => (
             <li key={m.name}>{m.name}</li>
           ))}
         </ul>
 
-        <h4>Add the modules you need</h4>
-        <ul className="lp-avail">
+        <ul className="lp-avail" aria-label="Optional modules">
           {optional.map((m) => (
             <li key={m.name}>{m.name.replace(" Management", "")}</li>
           ))}
