@@ -1,22 +1,37 @@
 "use client";
 
 import { Suspense } from "react";
-import JobsContent from "./JobsContent";
+import DemoRequestProvider from "@/components/landing/DemoRequestProvider";
+import SiteFooter from "@/components/landing/SiteFooter";
+import SiteNav from "@/components/landing/SiteNav";
+import JobsContent, { JobsHero, JobsSkeleton } from "./JobsContent";
+import "../landing.css";
+import "./jobs.css";
 
 /**
- * The all-businesses jobs board. Filters live in the query string (`q`, `exp`, `type`, `b`) so a
- * filtered view can be shared; `useSearchParams` needs a Suspense boundary for the static export.
+ * The all-businesses jobs board, inside the same nav and footer as the landing page.
+ * `useSearchParams` needs a Suspense boundary for the static export; the fallback keeps the hero
+ * so the prerendered page is already branded before the board loads.
  */
 export default function JobsPage() {
   return (
-    <Suspense
-      fallback={
-        <main className="min-h-screen bg-slate-50 px-4 py-16">
-          <div className="mx-auto max-w-4xl text-center text-slate-500">Loading jobs…</div>
-        </main>
-      }
-    >
-      <JobsContent />
-    </Suspense>
+    <div className="lp jb" id="top">
+      <DemoRequestProvider>
+        <SiteNav current="jobs" />
+        <Suspense
+          fallback={
+            <main>
+              <JobsHero />
+              <div className="lp-container jb-body">
+                <JobsSkeleton />
+              </div>
+            </main>
+          }
+        >
+          <JobsContent />
+        </Suspense>
+        <SiteFooter onHome={false} />
+      </DemoRequestProvider>
+    </div>
   );
 }

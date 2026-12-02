@@ -2,13 +2,16 @@ import Image from "next/image";
 import { contactDetails } from "@/lib/landing-content";
 import { basePath } from "@/lib/portal";
 
-export default function SiteFooter() {
+/** Off the landing page (`onHome` false) the section links point back to it, not at local anchors. */
+export default function SiteFooter({ onHome = true }: { onHome?: boolean }) {
+  const home = onHome ? "" : `${basePath}/`;
+
   return (
     <footer className="lp-footer">
       <div className="lp-container">
         <div className="lp-foot-grid">
           <div>
-            <a className="lp-brand" href="#top" style={{ marginBottom: 14 }}>
+            <a className="lp-brand" href={onHome ? "#top" : `${basePath}/`} style={{ marginBottom: 14 }}>
               <span className="lp-logo">
                 <Image src={`${basePath}/logo.png`} alt="" width={36} height={36} />
               </span>
@@ -20,10 +23,11 @@ export default function SiteFooter() {
           </div>
           <div>
             <h5>Product</h5>
-            <a href="#modules">Modules</a>
-            <a href="#pricing">Pricing</a>
-            <a href="#how">How it works</a>
-            <a href="#faq">FAQ</a>
+            <a href={`${home}#modules`}>Modules</a>
+            <a href={`${home}#pricing`}>Pricing</a>
+            <a href={`${home}#how`}>How it works</a>
+            <a href={`${home}#faq`}>FAQ</a>
+            <a href={`${basePath}/jobs/`}>Jobs</a>
           </div>
           <div>
             <h5>Contact</h5>

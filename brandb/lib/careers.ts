@@ -251,6 +251,56 @@ export const experienceLabel = (level: string | null): string | null =>
   level ? (EXPERIENCE_LABELS[level] ?? level) : null;
 
 /**
+ * Whole calendar days from today to a date: 0 today, 1 tomorrow, -1 yesterday. Null when missing
+ * or unreadable.
+ *
+ * Compared as calendar days, not as elapsed hours. Rounding elapsed time up would call a role
+ * that closes in five hours "tomorrow" — telling a candidate they have another day when what
+ * they have is an afternoon.
+ */
+export const daysFromToday = (iso: string | null, now: Date = new Date()): number | null => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((startOfDay(date) - startOfDay(now)) / 86_400_000);
+};
+
+/** How long ago a role was published, in the words a job board uses. */
+export const postedLabel = (publishedAt: string | null): string | null => {
+  const days = daysFromToday(publishedAt);
+  if (days === null) return null;
+  const ago = -days;
+  if (ago <= 0) return "Posted today";
+  if (ago === 1) return "Posted yesterday";
+  if (ago < 7) return `Posted ${ago} days ago`;
+  if (ago < 14) return "Posted 1 week ago";
+  if (ago < 31) return `Posted ${Math.floor(ago / 7)} weeks ago`;
+  return `Posted ${new Date(publishedAt as string).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })}`;
+};
+
+/** Roles closing within this many days are flagged, and are what the "closing soon" filter keeps. */
+export const CLOSING_SOON_DAYS = 14;
+
+/** Roles published within this many days get a "New" badge. */
+export const NEW_ROLE_DAYS = 3;
+
+/** Still open, and closing within {@link CLOSING_SOON_DAYS}. */
+export const isClosingSoon = (closesAt: string | null): boolean => {
+  const days = daysFromToday(closesAt);
+  return days !== null && days >= 0 && days <= CLOSING_SOON_DAYS;
+};
+
+export const isNewRole = (publishedAt: string | null): boolean => {
+  const days = daysFromToday(publishedAt);
+  return days !== null && days <= 0 && -days <= NEW_ROLE_DAYS;
+};
+
+/**
  * A closing date as a candidate needs it: the date, and how long is left.
  *
  * The urgency matters more than the format. "Closes in 3 days" moves someone who has been meaning
@@ -268,11 +318,7 @@ export const closingLabel = (closesAt: string | null): string | null => {
     year: "numeric",
   });
 
-  // Compared as calendar days, not as elapsed hours. Rounding elapsed time up would call a role
-  // that closes in five hours "tomorrow" — telling a candidate they have another day when what
-  // they have is an afternoon.
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(closes) - startOfDay(new Date())) / 86_400_000);
+  const days = daysFromToday(closesAt) as number;
 
   if (days < 0) return `Closed ${date}`;
   if (days === 0) return "Closes today";
@@ -325,6 +371,8 @@ export interface JobFilters {
   experience: string;
   employmentType: string;
   business: string;
+  /** Only roles closing within {@link CLOSING_SOON_DAYS}. */
+  closingSoon: boolean;
 }
 
 export const EMPTY_FILTERS: JobFilters = {
@@ -332,6 +380,7 @@ export const EMPTY_FILTERS: JobFilters = {
   experience: "",
   employmentType: "",
   business: "",
+  closingSoon: false,
 };
 
 /** Applies the board's filters. Empty fields match everything. */
@@ -339,6 +388,7 @@ export const filterJobs = (jobs: JobListing[], filters: JobFilters): JobListing[
   const q = filters.query.trim().toLowerCase();
 
   return jobs.filter((job) => {
+    if (filters.closingSoon && !isClosingSoon(job.closesAt)) return false;
     if (filters.experience && job.experienceLevel !== filters.experience) return false;
     if (filters.employmentType && job.employmentType !== filters.employmentType) return false;
     if (filters.business && job.careersSlug !== filters.business) return false;
@@ -348,6 +398,38 @@ export const filterJobs = (jobs: JobListing[], filters: JobFilters): JobListing[
     }
     return true;
   });
+};
+
+export type JobSort = "newest" | "closing" | "title";
+
+export const SORT_OPTIONS: { value: JobSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "closing", label: "Closing soon" },
+  { value: "title", label: "Job title A–Z" },
+];
+
+export const parseSort = (value: string | null): JobSort =>
+  SORT_OPTIONS.some((o) => o.value === value) ? (value as JobSort) : "newest";
+
+/** Orders roles; missing dates go last whichever way is asked. Returns a new array. */
+export const sortJobs = (jobs: JobListing[], sort: JobSort): JobListing[] => {
+  const time = (iso: string | null) => {
+    const t = iso ? new Date(iso).getTime() : NaN;
+    return Number.isNaN(t) ? null : t;
+  };
+  const byDate = (pick: (j: JobListing) => string | null, dir: 1 | -1) => (a: JobListing, b: JobListing) => {
+    const ta = time(pick(a));
+    const tb = time(pick(b));
+    if (ta === null && tb === null) return a.jobTitle.localeCompare(b.jobTitle);
+    if (ta === null) return 1;
+    if (tb === null) return -1;
+    return (ta - tb) * dir;
+  };
+
+  const copy = [...jobs];
+  if (sort === "title") return copy.sort((a, b) => a.jobTitle.localeCompare(b.jobTitle));
+  if (sort === "closing") return copy.sort(byDate((j) => j.closesAt, 1));
+  return copy.sort(byDate((j) => j.publishedAt, -1));
 };
 
 export interface BusinessGroup {

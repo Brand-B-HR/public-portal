@@ -8,14 +8,24 @@ import { basePath } from "@/lib/portal";
 import DemoLink from "./DemoLink";
 import PortalLink from "./PortalLink";
 
-export default function SiteNav() {
+interface SiteNavProps {
+  /**
+   * The page the nav sits on. Off the landing page the section links point back to it (`/#why`)
+   * instead of at anchors that do not exist there, and the current page is marked.
+   */
+  current?: "home" | "jobs";
+}
+
+export default function SiteNav({ current = "home" }: SiteNavProps) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const onHome = current === "home";
+  const home = onHome ? "" : `${basePath}/`;
 
   return (
     <header className="lp-nav">
       <div className="lp-container">
-        <a className="lp-brand" href="#top" onClick={close}>
+        <a className="lp-brand" href={onHome ? "#top" : `${basePath}/`} onClick={close}>
           <span className="lp-logo">
             <Image src={`${basePath}/logo.png`} alt="" width={36} height={36} priority />
           </span>
@@ -24,12 +34,17 @@ export default function SiteNav() {
 
         <nav className="lp-nav-links" data-open={open} id="primary-nav" aria-label="Primary">
           {navLinks.map((link) => (
-            <a key={link.href} className="lp-nav-link" href={link.href} onClick={close}>
+            <a key={link.href} className="lp-nav-link" href={`${home}${link.href}`} onClick={close}>
               {link.label}
             </a>
           ))}
           {/* A page of its own rather than a section, so it is not in navLinks (those are anchors). */}
-          <a className="lp-nav-link" href={`${basePath}/jobs/`} onClick={close}>
+          <a
+            className="lp-nav-link"
+            href={`${basePath}/jobs/`}
+            aria-current={current === "jobs" ? "page" : undefined}
+            onClick={close}
+          >
             Jobs
           </a>
           {/* The header buttons are hidden on small screens, so these live in the menu there. */}
