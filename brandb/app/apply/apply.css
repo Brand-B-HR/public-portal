@@ -1,0 +1,185 @@
+/*
+ * The application form for one role (app/apply).
+ *
+ * Sits inside `.lp`, so it shares the landing page's tokens, and its own classes are prefixed
+ * `ap-`. A candidate reaches this page from the careers page or a shared link, so it deliberately
+ * repeats that page's shape — slim candidate bar, employer hero, cards lifted over the hero — and
+ * the business, never Brand B HR, is the subject.
+ *
+ * Embedded (`?embed=1`) the page is a panel on somebody else's site: `.ap--embed` drops the bar,
+ * the hero, the footer and the page background, because the host page already provides all of it.
+ */
+
+.ap { min-height: 100vh; display: flex; flex-direction: column; background: var(--lp-bg); }
+.ap-main { flex: 1; display: flex; flex-direction: column; }
+
+/* Candidate bar */
+.ap-bar { background: var(--lp-navy-900); color: #dbe5f8; }
+.ap-bar .lp-container { min-height: 60px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.ap-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 500; color: #dbe5f8; }
+.ap-back:hover { color: #fff; }
+.ap-hiring { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: #b9c6e2; }
+.ap-hiring strong { display: inline-flex; align-items: center; gap: 7px; color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 14px; }
+.ap-hiring .lp-logo { width: 24px; height: 24px; }
+
+/* Employer hero */
+.ap-hero { position: relative; overflow: hidden; background: linear-gradient(130deg, var(--lp-navy-900), var(--lp-navy) 50%, var(--lp-navy-700)); color: #fff; }
+.ap-hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 85% 0%, rgba(34, 197, 94, 0.22), transparent 45%); }
+.ap-hero .lp-container { position: relative; padding-top: 48px; padding-bottom: 104px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px; }
+.ap-logo { width: 96px; height: 96px; border-radius: 22px; background: #fff; color: var(--lp-navy); display: grid; place-items: center; flex: none; font-family: var(--font-display); font-weight: 800; font-size: 30px; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45); overflow: hidden; }
+.ap-logo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; }
+.ap-hero-text { flex: 999 1 420px; min-width: 0; }
+.ap-kicker { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; color: #9ff0b8; margin: 0 0 8px; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.ap-hero h1 { font-family: var(--font-display); font-size: 40px; line-height: 1.12; font-weight: 800; letter-spacing: -0.025em; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.ap-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.ap-copy { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px; border-radius: 12px; font-weight: 600; font-size: 14.5px; color: #fff; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.28); transition: background 0.15s; }
+.ap-copy:hover { background: rgba(255, 255, 255, 0.16); }
+
+/* Hero chips. The closing date is the one a candidate acts on, so only it carries the accent. */
+.ap-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22); font-size: 14px; font-weight: 500; color: #eaf0fb; }
+.ap-chip--date { gap: 8px; background: rgba(34, 197, 94, 0.18); border-color: transparent; color: #bbf7d0; font-weight: 600; }
+.ap-chip--date::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--lp-green-bright); }
+
+/*
+ * Body: the cards lift over the hero, as on the careers page. The hero is positioned, so without
+ * a stacking position of its own this column paints underneath it and loses its first headings.
+ */
+.ap-body { position: relative; z-index: 1; padding-bottom: 72px; }
+.ap-cols { margin-top: -56px; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.ap-col { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+
+.ap-card { background: #fff; border: 1px solid var(--lp-line); border-radius: 18px; padding: 28px; box-shadow: var(--lp-shadow); }
+.ap-card h2 { font-family: var(--font-display); font-size: 19px; font-weight: 700; margin: 0 0 14px; }
+.ap-card h3 { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: #33405e; margin: 24px 0 10px; }
+/* Plain text, with the author's paragraphing kept — never markup. */
+.ap-prose { margin: 0; font-size: 15.5px; line-height: 1.7; color: #33405e; white-space: pre-line; overflow-wrap: anywhere; }
+
+.ap-skills { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-skill { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 14px; border-radius: 999px; background: var(--lp-green-soft); color: #166534; font-size: 14px; font-weight: 600; }
+.ap-skill--soft { background: #fff; border: 1.5px solid #d5deec; color: #33405e; font-weight: 500; }
+
+/* Form */
+.ap-form { background: #fff; border: 1px solid var(--lp-line); border-radius: 18px; padding: 32px; box-shadow: var(--lp-shadow); position: relative; }
+.ap-form h2 { font-family: var(--font-display); font-size: 22px; font-weight: 800; letter-spacing: -0.015em; margin: 0; }
+.ap-form-note { margin: 6px 0 0; font-size: 14.5px; color: var(--lp-muted); }
+.ap-fields { display: flex; flex-direction: column; gap: 22px; margin-top: 28px; }
+.ap-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.ap-label { display: block; margin-bottom: 7px; font-size: 14px; font-weight: 600; color: #33405e; }
+.ap-input { display: block; width: 100%; box-sizing: border-box; height: 50px; padding: 0 16px; border: 1.5px solid #d5deec; border-radius: 12px; font: inherit; font-size: 15px; color: var(--lp-text); background: #fff; transition: border-color 0.15s, box-shadow 0.15s; }
+.ap-input:focus { outline: none; border-color: var(--lp-blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+.ap-hint { margin: 7px 0 0; font-size: 13px; color: var(--lp-muted); }
+.ap-hint--error { color: #b42318; font-weight: 500; }
+
+/* The CV field reads as a drop target; the input itself is hidden but still the labelled control. */
+.ap-drop { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border: 1.5px dashed #b9c6e2; border-radius: 14px; background: #f8fafd; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.ap-drop:hover { border-color: var(--lp-navy); background: #f3f7fd; }
+.ap-drop-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--lp-green-soft); color: #166534; display: grid; place-items: center; flex: none; }
+.ap-drop-text { flex: 1; min-width: 0; }
+.ap-drop-text strong { display: block; font-size: 15px; font-weight: 600; color: var(--lp-text); overflow-wrap: anywhere; }
+.ap-drop-text span { display: block; margin-top: 2px; font-size: 13px; color: var(--lp-muted); }
+.ap-drop-action { flex: none; display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 10px; border: 1.5px solid #d5deec; background: #fff; font-size: 14px; font-weight: 600; color: var(--lp-navy); }
+.ap-drop[data-filled="true"] { border-style: solid; border-color: #cfe6d8; background: #f3fbf6; }
+.ap-drop[data-filled="true"] .ap-drop-icon { background: #fff; border: 1px solid #cfe6d8; }
+/*
+ * The real input, hidden from sight but not from the page: it keeps its name, its place in the
+ * tab order and its own focus ring, which is drawn on the panel that stands in for it.
+ */
+.ap-file { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ap-file:focus-visible + .ap-drop { outline: 3px solid rgba(37, 99, 235, 0.45); outline-offset: 2px; }
+.ap-honeypot { position: absolute; left: -9999px; width: 0; height: 0; overflow: hidden; }
+
+.ap-consent { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px solid var(--lp-line); border-radius: 12px; background: #f8fafd; font-size: 14.5px; color: #33405e; cursor: pointer; }
+.ap-consent input { margin: 3px 0 0; width: 18px; height: 18px; flex: none; accent-color: #15803d; }
+
+.ap-alert { border: 1px solid #fecdca; background: #fef3f2; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: #912018; }
+
+.ap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+/*
+ * #15803d rather than --lp-green: white on #16a34a is about 3.1:1, which fails AA for button text.
+ * This is the same hue a shade darker and passes.
+ */
+.ap-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 28px; border-radius: 12px; background: #15803d; color: #fff; font-size: 15.5px; font-weight: 700; box-shadow: 0 4px 14px rgba(21, 128, 61, 0.3); transition: background 0.15s, transform 0.15s; }
+.ap-btn:hover:not(:disabled) { background: #166534; transform: translateY(-1px); }
+.ap-btn:disabled { background: #cbd5e5; color: #6b7893; box-shadow: none; cursor: not-allowed; }
+.ap-secure { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--lp-muted); }
+
+/* Side column */
+.ap-side { flex: 1 1 300px; max-width: 340px; display: flex; flex-direction: column; gap: 16px; }
+.ap-side .ap-card { padding: 24px; box-shadow: none; }
+.ap-side .ap-card h2 { font-size: 17px; margin-bottom: 18px; }
+.ap-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; counter-reset: ap-step; }
+.ap-steps li { display: flex; gap: 14px; align-items: flex-start; counter-increment: ap-step; }
+.ap-steps li::before { content: counter(ap-step); width: 28px; height: 28px; border-radius: 999px; background: var(--lp-green-soft); color: #166534; font-weight: 700; font-size: 13px; display: grid; place-items: center; flex: none; }
+.ap-steps strong { display: block; font-size: 15px; }
+.ap-steps p { margin: 2px 0 0; font-size: 14px; color: var(--lp-muted); line-height: 1.5; }
+.ap-side-note { margin: 0; font-size: 14px; color: var(--lp-muted); line-height: 1.6; }
+.ap-elsewhere { display: flex; align-items: center; gap: 14px; padding: 18px 22px; background: #fff; border: 1px solid var(--lp-line); border-radius: 18px; }
+.ap-elsewhere div { flex: 1; }
+.ap-elsewhere strong { display: block; font-weight: 600; font-size: 15px; color: var(--lp-text); }
+.ap-elsewhere span { display: block; margin-top: 2px; font-size: 14px; color: var(--lp-muted); }
+
+/* Sent, and the three states that are not the form */
+.ap-state { padding: 56px 0 72px; display: flex; justify-content: center; }
+.ap-notice { width: 100%; max-width: 560px; background: #fff; border: 1px solid var(--lp-line); border-radius: 18px; padding: 40px 36px; text-align: center; box-shadow: var(--lp-shadow); }
+.ap-notice-icon { width: 60px; height: 60px; border-radius: 999px; margin: 0 auto 20px; display: grid; place-items: center; background: #eef2fb; color: var(--lp-navy-700); }
+.ap-notice-icon--good { background: var(--lp-green-soft); color: #15803d; }
+.ap-notice-icon--wait { background: #fff4e5; color: #9a5b00; }
+.ap-notice h1 { font-family: var(--font-display); font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+.ap-notice p { margin: 10px 0 0; font-size: 15px; color: var(--lp-muted); }
+/* The button and the reference sit inside that paragraph, so each has to claim its own line. */
+.ap-notice .ap-btn { display: flex; width: fit-content; margin: 24px auto 0; }
+.ap-ref { display: block; width: fit-content; margin: 26px auto 0; padding: 18px 28px; border: 1px dashed #b9c6e2; border-radius: 14px; background: #f8fafd; }
+.ap-ref span { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--lp-muted); }
+.ap-ref strong { display: block; margin-top: 4px; font-family: var(--font-display); font-size: 22px; font-weight: 800; letter-spacing: 0.04em; color: var(--lp-text); }
+.ap-ref-note { display: block; margin-top: 16px; font-size: 13px; }
+
+/* Footer */
+.ap-foot { border-top: 1px solid var(--lp-line); background: #fff; }
+.ap-foot .lp-container { min-height: 72px; padding-top: 16px; padding-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 14px; color: var(--lp-muted); }
+.ap-foot strong { color: var(--lp-text); }
+.ap-foot a { font-weight: 600; color: var(--lp-blue); min-height: 44px; display: inline-flex; align-items: center; }
+
+.ap-btn:focus-visible, .ap-copy:focus-visible, .ap-back:focus-visible, .ap-elsewhere:focus-visible { outline: 3px solid rgba(34, 197, 94, 0.5); outline-offset: 2px; }
+
+/*
+ * Embedded: a panel on the employer's own site. No page chrome, no page background, no overlap to
+ * pull cards over a hero that is not there.
+ */
+.ap--embed { min-height: 0; background: transparent; }
+.ap--embed .ap-body { padding-bottom: 0; }
+.ap--embed .ap-cols { margin-top: 0; }
+.ap--embed .ap-body.lp-container { padding-left: 0; padding-right: 0; max-width: none; }
+.ap--embed .ap-state { padding: 0; }
+.ap--embed .ap-form { border-radius: 14px; box-shadow: none; padding: 28px; }
+.ap-embed-head { margin: 0 0 4px; font-size: 14px; color: var(--lp-muted); }
+
+@media (max-width: 960px) {
+  .ap-hero .lp-container { padding-top: 32px; padding-bottom: 88px; gap: 20px; }
+  .ap-hero h1 { font-size: 32px; }
+  .ap-side { max-width: none; }
+}
+
+@media (max-width: 560px) {
+  .ap-bar .lp-container { min-height: 52px; }
+  .ap-hiring > span { display: none; }
+  /* Logo and copy button share the top row, title below, as on the careers page. */
+  .ap-hero .lp-container { padding-top: 24px; padding-bottom: 80px; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 16px; }
+  .ap-hero-text { grid-column: 1 / -1; grid-row: 2; }
+  .ap-logo { width: 68px; height: 68px; border-radius: 18px; font-size: 22px; }
+  .ap-hero h1 { font-size: 27px; }
+  .ap-kicker { font-size: 13px; }
+  /* Four chips wrap into four rows on a phone, so they scroll instead. */
+  .ap-hero-meta { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 4px; }
+  .ap-chip { flex: none; white-space: nowrap; }
+  .ap-copy { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .ap-copy-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ap-card, .ap-form { padding: 20px; }
+  .ap-pair { grid-template-columns: minmax(0, 1fr); }
+  /* 16px keeps iOS from zooming the page when a field takes focus. */
+  .ap-input { font-size: 16px; }
+  .ap-drop { flex-wrap: wrap; }
+  .ap-drop-action { width: 100%; justify-content: center; }
+  .ap-btn { width: 100%; }
+  .ap-notice { padding: 28px 20px; }
+  .ap-foot .lp-container { justify-content: center; text-align: center; }
+}

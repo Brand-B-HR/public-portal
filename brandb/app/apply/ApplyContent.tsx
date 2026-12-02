@@ -2,7 +2,20 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Image from "next/image";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock,
+  FileText,
+  Link2,
+  Lock,
+  RotateCcw,
+  Upload,
+} from "lucide-react";
 
+import { basePath } from "@/lib/portal";
 import {
   CareersError,
   PublicPosting,
@@ -20,6 +33,12 @@ import {
 const MAX_BYTES = 10 * 1024 * 1024;
 
 const ACCEPTED = [".pdf", ".doc", ".docx"];
+
+/**
+ * Where "all jobs" goes. A posting does not carry its business's careers slug, so the board is the
+ * honest destination: it is the one page that is certain to exist for every employer.
+ */
+const jobsHref = `${basePath}/jobs/`;
 
 /**
  * "missing" and "unavailable" are kept apart for the same reason "gone" is kept apart from
@@ -104,37 +123,46 @@ export default function ApplyContent() {
     <EmbedContext.Provider value={embedded}>
       {state.kind === "loading" && (
         <Shell>
-          <p className="text-center text-slate-500">Loading this role…</p>
+          <div className="ap-state" aria-busy="true">
+            <LoadingCard />
+          </div>
         </Shell>
       )}
 
       {state.kind === "closed" && (
         <Shell>
-          <Notice title="This role has closed">
-            {state.message} Thank you for your interest — do look at the employer&apos;s other
-            openings.
-          </Notice>
+          <div className="ap-state">
+            <Notice title="This role has closed" tone="wait" icon={<Clock size={28} aria-hidden="true" />}>
+              {state.message} Thank you for your interest — do look at the employer&apos;s other
+              openings.
+              <a className="ap-btn" href={jobsHref}>
+                Browse other roles
+                <ArrowRight size={17} aria-hidden="true" />
+              </a>
+            </Notice>
+          </div>
         </Shell>
       )}
 
       {state.kind === "missing" && (
         <Shell>
-          <Notice title="We couldn&apos;t find that role">{state.message}</Notice>
+          <div className="ap-state">
+            <Notice title="We couldn&apos;t find that role">{state.message}</Notice>
+          </div>
         </Shell>
       )}
 
       {state.kind === "unavailable" && (
         <Shell>
-          <Notice title="We couldn&apos;t load this role">
-            {state.message}
-            <button
-              type="button"
-              onClick={() => setAttempt((n) => n + 1)}
-              className="mx-auto mt-4 flex items-center justify-center rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
-            >
-              Try again
-            </button>
-          </Notice>
+          <div className="ap-state">
+            <Notice title="We couldn&apos;t load this role" icon={<RotateCcw size={27} aria-hidden="true" />}>
+              {state.message}
+              <button type="button" className="ap-btn" onClick={() => setAttempt((n) => n + 1)}>
+                <RotateCcw size={17} aria-hidden="true" />
+                Try again
+              </button>
+            </Notice>
+          </div>
         </Shell>
       )}
 
@@ -152,6 +180,8 @@ function ApplyForm({
   referrer: string | null;
   source: string | null;
 }) {
+  const embedded = useContext(EmbedContext);
+
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -235,16 +265,166 @@ function ApplyForm({
   if (reference) {
     return (
       <Shell>
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
-          <h1 className="font-display text-2xl font-bold text-emerald-900">Application received</h1>
-          <p className="mt-3 text-sm text-emerald-800">
+        <div className="ap-state">
+          <Notice
+            title="Application received"
+            tone="good"
+            icon={<Check size={30} aria-hidden="true" />}
+          >
             Thank you. {posting.businessName} will be in touch if you are shortlisted.
-          </p>
-          <p className="mt-6 text-xs uppercase tracking-wide text-emerald-700">Your reference</p>
-          <p className="font-display text-lg font-bold text-emerald-900">{reference}</p>
-          <p className="mt-4 text-xs text-emerald-700">
-            Keep this reference if you need to follow up about your application.
-          </p>
+            <span className="ap-ref">
+              <span>Your reference</span>
+              <strong>{reference}</strong>
+            </span>
+            <span className="ap-ref-note">
+              Keep this reference if you need to follow up about your application.
+            </span>
+          </Notice>
+        </div>
+      </Shell>
+    );
+  }
+
+  const form = (
+    <form onSubmit={send} className="ap-form" noValidate>
+      <h2>Apply for this role</h2>
+      <p className="ap-form-note">
+        No account needed. Your details go straight to {posting.businessName}.
+      </p>
+
+      <div className="ap-fields">
+        <Field label="Your name" htmlFor="fullName">
+          <input
+            id="fullName"
+            name="fullName"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            maxLength={200}
+            autoComplete="name"
+            className="ap-input"
+          />
+        </Field>
+
+        <div className="ap-pair">
+          <Field label="Email" htmlFor="email" hint="How the employer will reach you.">
+            <input
+              id="email"
+              name="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              maxLength={255}
+              autoComplete="email"
+              className="ap-input"
+            />
+          </Field>
+
+          <Field label="Phone (optional)" htmlFor="phone">
+            <input
+              id="phone"
+              name="phone"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              maxLength={50}
+              autoComplete="tel"
+              className="ap-input"
+            />
+          </Field>
+        </div>
+
+        {/* No hint here: the panel below already carries the accepted formats and the size limit. */}
+        <Field label="Your CV" htmlFor="cv" error={fileError}>
+          {/*
+            The input is the labelled control and keeps its own accessible name, so it is still
+            reached and filled exactly as a bare file input would be; the panel beside it is the
+            part a candidate sees and clicks.
+          */}
+          <input
+            id="cv"
+            name="cv"
+            type="file"
+            aria-label="Your CV"
+            accept={ACCEPTED.join(",")}
+            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            className="ap-file"
+          />
+          <label htmlFor="cv" className="ap-drop" data-filled={cv ? "true" : "false"}>
+            <span className="ap-drop-icon">
+              {cv ? <FileText size={20} aria-hidden="true" /> : <Upload size={20} aria-hidden="true" />}
+            </span>
+            <span className="ap-drop-text">
+              <strong>{cv ? cv.name : "Choose a file, or drop it here"}</strong>
+              <span>
+                {cv
+                  ? `${Math.max(1, Math.round(cv.size / 1024))} KB · attached`
+                  : "PDF or Word document, up to 10 MB."}
+              </span>
+            </span>
+            <span className="ap-drop-action">{cv ? "Replace" : "Browse"}</span>
+          </label>
+        </Field>
+
+        {/*
+          A hidden field, for catching anything that fills in every input it finds. It is taken
+          out of the tab order and hidden from assistive technology as well as from sight, so a
+          person using a screen reader or a keyboard never meets it either.
+        */}
+        <div aria-hidden="true" className="ap-honeypot">
+          <label htmlFor="website">Website</label>
+          <input
+            id="website"
+            name="website"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+          />
+        </div>
+
+        <label className="ap-consent">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+          />
+          <span>
+            I agree to my details and CV being shared with {posting.businessName} so they can
+            consider me for this role.
+          </span>
+        </label>
+
+        {sendError && <div className="ap-alert">{sendError}</div>}
+
+        <div className="ap-actions">
+          <button type="submit" disabled={!canSend} className="ap-btn">
+            {sending ? "Sending…" : "Send application"}
+            {!sending && <ArrowRight size={18} aria-hidden="true" />}
+          </button>
+          <span className="ap-secure">
+            <Lock size={15} aria-hidden="true" />
+            Sent over a secure connection
+          </span>
+        </div>
+      </div>
+    </form>
+  );
+
+  // Embedded, the hero and the side column belong to the host page's design, not ours: the panel
+  // is the form, with one line naming the role it belongs to.
+  if (embedded) {
+    return (
+      <Shell>
+        <div className="ap-body lp-container">
+          <div className="ap-cols">
+            <div className="ap-col">
+              <p className="ap-embed-head">
+                {posting.jobTitle}
+                {closing ? ` · ${closing}` : ""}
+              </p>
+              {form}
+            </div>
+          </div>
         </div>
       </Shell>
     );
@@ -252,195 +432,173 @@ function ApplyForm({
 
   return (
     <Shell>
-      <header className="mb-8">
-        <div className="flex items-center gap-4">
-          {posting.businessLogoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={posting.businessLogoUrl}
-              alt={posting.businessName}
-              className="h-12 w-12 rounded-lg object-contain"
-            />
-          )}
-          <div>
-            <p className="text-sm font-medium text-slate-500">{posting.businessName}</p>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              {posting.jobTitle}
-            </h1>
-          </div>
-        </div>
+      <section className="ap-hero">
+        <div className="lp-container">
+          <span className="ap-logo">
+            {posting.businessLogoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={posting.businessLogoUrl} alt="" />
+            ) : (
+              initials(posting.businessName)
+            )}
+          </span>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Tag>{posting.employmentType}</Tag>
-          {experience && <Tag>{experience}</Tag>}
-          {posting.minEducationLevel && <Tag>{posting.minEducationLevel} or above</Tag>}
-          {closing && <Tag>{closing}</Tag>}
-        </div>
-      </header>
+          <div className="ap-hero-text">
+            <span className="ap-kicker">{posting.businessName}</span>
+            <h1>{posting.jobTitle}</h1>
 
-      {posting.description && (
-        <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="font-display text-base font-bold text-slate-900">About the role</h2>
-          {/*
-            Rendered as text, never as markup. The description is authored in a rich-text editor on
-            the business side, and putting that fragment into this page as HTML would hand whoever
-            wrote it control of a page served to the public. `whitespace-pre-line` keeps the
-            paragraphing readable without interpreting anything.
-          */}
-          <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-700">
-            {posting.description}
-          </p>
-        </section>
-      )}
-
-      {(posting.requiredSkills.length > 0 || posting.niceToHaveSkills.length > 0) && (
-        <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-6">
-          {posting.requiredSkills.length > 0 && (
-            <>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                What the role asks for
-              </h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {posting.requiredSkills.map((skill) => (
-                  <Tag key={skill}>{skill}</Tag>
-                ))}
-              </div>
-            </>
-          )}
-
-          {posting.niceToHaveSkills.length > 0 && (
-            <>
-              <h3 className="mt-5 font-display text-sm font-bold text-slate-700">
-                Nice to have
-              </h3>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {posting.niceToHaveSkills.map((skill) => (
-                  <Tag key={skill}>{skill}</Tag>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      <form
-        onSubmit={send}
-        className="relative rounded-2xl border border-slate-200 bg-white p-6 sm:p-8"
-        noValidate
-      >
-        <h2 className="font-display text-lg font-bold text-slate-900">Apply</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          No account needed. Your details go straight to {posting.businessName}.
-        </p>
-
-        <div className="mt-6 flex flex-col gap-5">
-          <Field label="Your name" htmlFor="fullName">
-            <input
-              id="fullName"
-              name="fullName"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              maxLength={200}
-              autoComplete="name"
-              className={inputClass}
-            />
-          </Field>
-
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Email" htmlFor="email" hint="How the employer will reach you.">
-              <input
-                id="email"
-                name="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                maxLength={255}
-                autoComplete="email"
-                className={inputClass}
-              />
-            </Field>
-
-            <Field label="Phone (optional)" htmlFor="phone">
-              <input
-                id="phone"
-                name="phone"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                maxLength={50}
-                autoComplete="tel"
-                className={inputClass}
-              />
-            </Field>
-          </div>
-
-          <Field
-            label="Your CV"
-            htmlFor="cv"
-            hint="PDF or Word document, up to 10 MB."
-            error={fileError}
-          >
-            <input
-              id="cv"
-              name="cv"
-              type="file"
-              accept={ACCEPTED.join(",")}
-              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-              className="block w-full cursor-pointer rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-700"
-            />
-          </Field>
-
-          {/*
-            A hidden field, for catching anything that fills in every input it finds. It is taken
-            out of the tab order and hidden from assistive technology as well as from sight, so a
-            person using a screen reader or a keyboard never meets it either.
-          */}
-          <div aria-hidden="true" className="absolute left-[-9999px] h-0 w-0 overflow-hidden">
-            <label htmlFor="website">Website</label>
-            <input
-              id="website"
-              name="website"
-              type="text"
-              tabIndex={-1}
-              autoComplete="off"
-              value={honeypot}
-              onChange={(e) => setHoneypot(e.target.value)}
-            />
-          </div>
-
-          <label className="flex items-start gap-3 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
-            />
-            <span>
-              I agree to my details and CV being shared with {posting.businessName} so they can
-              consider me for this role.
-            </span>
-          </label>
-
-          {sendError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-              {sendError}
+            <div className="ap-hero-meta">
+              {closing && <span className="ap-chip ap-chip--date">{closing}</span>}
+              <span className="ap-chip">{posting.employmentType}</span>
+              {experience && <span className="ap-chip">{experience}</span>}
+              {posting.minEducationLevel && (
+                <span className="ap-chip">{posting.minEducationLevel} or above</span>
+              )}
             </div>
-          )}
+          </div>
 
-          <button
-            type="submit"
-            disabled={!canSend}
-            className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-          >
-            {sending ? "Sending…" : "Send application"}
-          </button>
+          <CopyLinkButton />
         </div>
-      </form>
+      </section>
+
+      <div className="ap-body lp-container">
+        <div className="ap-cols">
+          <div className="ap-col">
+            {posting.description && (
+              <section className="ap-card">
+                <h2>About the role</h2>
+                {/*
+                  Rendered as text, never as markup. The description is authored in a rich-text
+                  editor on the business side, and putting that fragment into this page as HTML
+                  would hand whoever wrote it control of a page served to the public.
+                */}
+                <p className="ap-prose">{posting.description}</p>
+              </section>
+            )}
+
+            {(posting.requiredSkills.length > 0 || posting.niceToHaveSkills.length > 0) && (
+              <section className="ap-card">
+                {posting.requiredSkills.length > 0 && (
+                  <>
+                    <h2>What the role asks for</h2>
+                    <div className="ap-skills">
+                      {posting.requiredSkills.map((skill) => (
+                        <span key={skill} className="ap-skill">
+                          <Check size={14} aria-hidden="true" />
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {posting.niceToHaveSkills.length > 0 && (
+                  <>
+                    <h3>Nice to have</h3>
+                    <div className="ap-skills">
+                      {posting.niceToHaveSkills.map((skill) => (
+                        <span key={skill} className="ap-skill ap-skill--soft">
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+
+            {form}
+          </div>
+
+          <aside className="ap-side" aria-label="About applying">
+            <div className="ap-card">
+              <h2>How applying works</h2>
+              <ol className="ap-steps">
+                <li>
+                  <div>
+                    <strong>Send your CV</strong>
+                    <p>One form, no sign-up and no password.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>Get your reference</strong>
+                    <p>Shown as soon as it is received — keep it to follow up.</p>
+                  </div>
+                </li>
+                <li>
+                  <div>
+                    <strong>The employer reviews it</strong>
+                    <p>They contact you directly if you are shortlisted.</p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+            <div className="ap-card">
+              <h2>Your details</h2>
+              <p className="ap-side-note">
+                Your CV goes to {posting.businessName} only. Brand B HR hosts the form and does not
+                share it with other businesses.
+              </p>
+            </div>
+
+            <a className="ap-elsewhere" href={jobsHref}>
+              <div>
+                <strong>Not quite right?</strong>
+                <span>Browse other open roles</span>
+              </div>
+              <ArrowRight size={18} aria-hidden="true" />
+            </a>
+          </aside>
+        </div>
+      </div>
     </Shell>
   );
 }
 
-const inputClass =
-  "block w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+/** A business with no logo still gets a mark rather than an empty tile. */
+function initials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter((word) => /[a-z0-9]/i.test(word))
+      .slice(0, 2)
+      .map((word) => word[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
+}
+
+/** Businesses share this link, and so do candidates: one click puts it on the clipboard. */
+function CopyLinkButton() {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = window.setTimeout(() => setState("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  };
+
+  const label = state === "copied" ? "Link copied" : state === "failed" ? "Couldn't copy" : "Copy link";
+
+  return (
+    <button type="button" className="ap-copy" onClick={copy}>
+      {state === "copied" ? <Check size={18} aria-hidden="true" /> : <Link2 size={18} aria-hidden="true" />}
+      <span className="ap-copy-text" aria-live="polite">
+        {label}
+      </span>
+    </button>
+  );
+}
 
 function Field({
   label,
@@ -457,32 +615,49 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-2 block text-sm font-medium text-slate-700">
+      <label htmlFor={htmlFor} className="ap-label">
         {label}
       </label>
       {children}
       {error ? (
-        <p className="mt-2 text-xs text-red-600">{error}</p>
+        <p className="ap-hint ap-hint--error">{error}</p>
       ) : (
-        hint && <p className="mt-2 text-xs text-slate-500">{hint}</p>
+        hint && <p className="ap-hint">{hint}</p>
       )}
     </div>
   );
 }
 
-function Tag({ children }: { children: React.ReactNode }) {
+function Notice({
+  title,
+  children,
+  tone,
+  icon,
+}: {
+  title: string;
+  children: React.ReactNode;
+  tone?: "good" | "wait";
+  icon?: React.ReactNode;
+}) {
+  const toneClass = tone ? ` ap-notice-icon--${tone}` : "";
+
   return (
-    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-      {children}
-    </span>
+    <div className="ap-notice">
+      <span className={`ap-notice-icon${toneClass}`}>
+        {icon ?? <Clock size={28} aria-hidden="true" />}
+      </span>
+      <h1>{title}</h1>
+      <p>{children}</p>
+    </div>
   );
 }
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+/** While the role loads: the shape of the page that is coming, rather than a bare screen. */
+function LoadingCard() {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-      <h1 className="font-display text-xl font-bold text-slate-900">{title}</h1>
-      <p className="mt-3 text-sm text-slate-600">{children}</p>
+    <div className="ap-notice">
+      <h1>Loading this role…</h1>
+      <p>One moment while we fetch the job details.</p>
     </div>
   );
 }
@@ -499,17 +674,48 @@ const EmbedContext = createContext(false);
 function Shell({ children }: { children: React.ReactNode }) {
   const embedded = useContext(EmbedContext);
 
-  // Embedded, the page is a panel on somebody else's site: no full-height background, no generous
-  // vertical padding, no page-sized gutter, because the host page already provides all of that.
-  // Standing alone it is the whole page and wants the opposite.
+  // Embedded, the page is a panel on somebody else's site: no bar, no footer, no page background,
+  // because the host page already provides all of that. Standing alone it is the whole page and
+  // wants the careers page's chrome, so a candidate arriving from there meets no seam.
+  if (embedded) {
+    return (
+      <div className="lp ap ap--embed">
+        <main className="ap-main">{children}</main>
+      </div>
+    );
+  }
+
   return (
-    <main
-      className={
-        embedded ? "bg-transparent px-0 py-0" : "min-h-screen bg-slate-50 px-4 py-14 sm:py-20"
-      }
-    >
-      <div className={embedded ? "w-full" : "mx-auto max-w-2xl"}>{children}</div>
-    </main>
+    <div className="lp ap">
+      <header className="ap-bar">
+        <div className="lp-container">
+          <a className="ap-back" href={jobsHref}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            All jobs
+          </a>
+          <a className="ap-hiring" href={`${basePath}/`}>
+            <span>Hiring with</span>
+            <strong>
+              <span className="lp-logo">
+                <Image src={`${basePath}/logo.png`} alt="" width={24} height={24} />
+              </span>
+              Brand B HR
+            </strong>
+          </a>
+        </div>
+      </header>
+
+      <main className="ap-main">{children}</main>
+
+      <footer className="ap-foot">
+        <div className="lp-container">
+          <p>
+            Application form powered by <strong>Brand B HR</strong>
+          </p>
+          <a href={`${basePath}/`}>Hiring? List your roles for free</a>
+        </div>
+      </footer>
+    </div>
   );
 }
 
