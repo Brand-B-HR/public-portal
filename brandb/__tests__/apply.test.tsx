@@ -106,6 +106,33 @@ describe('ApplyContent', () => {
     render(<ApplyContent />);
 
     expect(await screen.findByText(/doesn't match a job opening/i)).toBeInTheDocument();
+    expect(screen.getByText(/couldn't find that role/i)).toBeInTheDocument();
+  });
+
+  it('does not call a real link dead when the server is at fault', async () => {
+    fetchPosting.mockRejectedValue(
+      new CareersError('network', 'Something went wrong at our end. Please try again in a moment.'),
+    );
+
+    render(<ApplyContent />);
+
+    // The role may be perfectly fine. Telling a candidate who followed a poster's link that it
+    // does not exist sends them away from a job that is still open.
+    expect(await screen.findByText(/couldn't load this role/i)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't find that role/i)).not.toBeInTheDocument();
+  });
+
+  it('asks the API again when the candidate retries a failed load', async () => {
+    const user = userEvent.setup();
+    fetchPosting.mockRejectedValue(new CareersError('network', 'Something went wrong at our end.'));
+
+    render(<ApplyContent />);
+    await screen.findByText(/couldn't load this role/i);
+
+    fetchPosting.mockResolvedValue(posting());
+    await user.click(screen.getByRole('button', { name: /try again/i }));
+
+    expect(await screen.findByText('Senior Accountant')).toBeInTheDocument();
   });
 
   describe('the form', () => {

@@ -21,11 +21,18 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 const ACCEPTED = [".pdf", ".doc", ".docx"];
 
+/**
+ * "missing" and "unavailable" are kept apart for the same reason "gone" is kept apart from
+ * "notFound" in the client: a candidate who followed a real link off a poster, and met a server
+ * having a bad minute, must not be told the job does not exist. One is the end of the road; the
+ * other is worth trying again in a moment.
+ */
 type LoadState =
   | { kind: "loading" }
   | { kind: "ready"; posting: PublicPosting }
   | { kind: "closed"; message: string }
-  | { kind: "missing"; message: string };
+  | { kind: "missing"; message: string }
+  | { kind: "unavailable"; message: string };
 
 export default function ApplyContent() {
   const searchParams = useSearchParams();
@@ -43,6 +50,10 @@ export default function ApplyContent() {
   useReportHeight(embedded);
 
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+
+  // Bumped by the retry button. The load effect depends on it, so asking again is a re-run of the
+  // same code path rather than a second, slightly different one.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!slug) {
@@ -67,8 +78,16 @@ export default function ApplyContent() {
           return;
         }
 
+        // Only the API actually saying it does not know this slug means the link is dead. A 500,
+        // a rate limit, an unreachable host or a site that has not been pointed at an API yet are
+        // all our problem, not the candidate's, and none of them is evidence about the role.
+        if (err instanceof CareersError && err.kind === "notFound") {
+          setState({ kind: "missing", message: err.message });
+          return;
+        }
+
         setState({
-          kind: "missing",
+          kind: "unavailable",
           message:
             err instanceof CareersError ? err.message : "We couldn't load this job opening.",
         });
@@ -77,7 +96,7 @@ export default function ApplyContent() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, attempt]);
 
   // One provider around every branch, because each of them renders a Shell and the Shell is the
   // only thing embedding changes.
@@ -101,6 +120,21 @@ export default function ApplyContent() {
       {state.kind === "missing" && (
         <Shell>
           <Notice title="We couldn&apos;t find that role">{state.message}</Notice>
+        </Shell>
+      )}
+
+      {state.kind === "unavailable" && (
+        <Shell>
+          <Notice title="We couldn&apos;t load this role">
+            {state.message}
+            <button
+              type="button"
+              onClick={() => setAttempt((n) => n + 1)}
+              className="mx-auto mt-4 flex items-center justify-center rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              Try again
+            </button>
+          </Notice>
         </Shell>
       )}
 
