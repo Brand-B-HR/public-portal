@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import DemoRequestProvider from "@/components/landing/DemoRequestProvider";
 import SiteFooter from "@/components/landing/SiteFooter";
 import SiteNav from "@/components/landing/SiteNav";
-import JobsContent, { JobsHero, JobsSkeleton } from "./JobsContent";
+import { JobsSkeleton } from "@/components/jobs/JobCard";
+import JobsContent, { JobsHero } from "./JobsContent";
 import "../landing.css";
 import "./jobs.css";
 

@@ -21,8 +21,9 @@
 .jb-hero { background: linear-gradient(130deg, var(--lp-navy-900), var(--lp-navy) 50%, var(--lp-navy-700)); color: #fff; position: relative; overflow: hidden; }
 .jb-hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 85% 0%, rgba(34, 197, 94, 0.22), transparent 45%); }
 .jb-hero .lp-container { position: relative; padding-top: 64px; padding-bottom: 104px; }
-.jb-hero h1 { font-family: var(--font-display); font-size: 48px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; margin: 0; max-width: 760px; }
+.jb-hero h1 { font-family: var(--font-display); font-size: 48px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; margin: 0; text-wrap: balance; }
 .jb-hero h1 em { font-style: normal; color: var(--lp-green-bright); }
+.jb-hero p { font-size: 18px; color: #cbd6ee; margin: 12px 0 0; }
 
 /* Search card, overlapping the hero's lower edge */
 .jb-search-wrap { margin-top: -56px; position: relative; z-index: 2; }
@@ -140,6 +141,7 @@
 @media (max-width: 960px) {
   .jb-hero .lp-container { padding-top: 40px; padding-bottom: 88px; }
   .jb-hero h1 { font-size: 36px; }
+  .jb-hero p { font-size: 16px; }
   .jb-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .jb-search .jb-field--text { grid-column: 1 / -1; }
   .jb-search .jb-field--select { display: none; }

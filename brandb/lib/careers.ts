@@ -412,12 +412,12 @@ export const parseSort = (value: string | null): JobSort =>
   SORT_OPTIONS.some((o) => o.value === value) ? (value as JobSort) : "newest";
 
 /** Orders roles; missing dates go last whichever way is asked. Returns a new array. */
-export const sortJobs = (jobs: JobListing[], sort: JobSort): JobListing[] => {
+export const sortJobs = <T extends CareersOpening>(jobs: T[], sort: JobSort): T[] => {
   const time = (iso: string | null) => {
     const t = iso ? new Date(iso).getTime() : NaN;
     return Number.isNaN(t) ? null : t;
   };
-  const byDate = (pick: (j: JobListing) => string | null, dir: 1 | -1) => (a: JobListing, b: JobListing) => {
+  const byDate = (pick: (j: T) => string | null, dir: 1 | -1) => (a: T, b: T) => {
     const ta = time(pick(a));
     const tb = time(pick(b));
     if (ta === null && tb === null) return a.jobTitle.localeCompare(b.jobTitle);
