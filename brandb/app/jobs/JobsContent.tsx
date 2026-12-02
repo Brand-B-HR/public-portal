@@ -424,14 +424,9 @@ export function JobsHero() {
   return (
     <section className="jb-hero">
       <div className="lp-container">
-        <span className="lp-pill">
-          <i aria-hidden="true" />
-          Careers on Brand B HR
-        </span>
         <h1>
           Find your next role at a <em>growing business</em>
         </h1>
-        <p>Open roles from companies that run their HR on Brand B HR. Pick one and apply in minutes, no account needed.</p>
       </div>
     </section>
   );
