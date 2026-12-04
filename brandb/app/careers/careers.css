@@ -56,8 +56,6 @@
 .cp-chip[aria-pressed="true"] { background: var(--lp-navy); border-color: var(--lp-navy); color: #fff; }
 .cp-sort { gap: 8px; }
 .cp-sort select { border: 0; font: inherit; font-weight: 600; color: var(--lp-text); background: transparent; cursor: pointer; }
-.cp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.cp-list .jb-job { background: #fff; border-color: var(--lp-line); padding: 22px 24px; }
 
 /* Side column */
 .cp-side { flex: 1 1 300px; max-width: 360px; display: flex; flex-direction: column; gap: 16px; }
@@ -101,7 +99,6 @@
   .cp-copy-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .cp-roles-head h2 { width: 100%; }
   .cp-tools { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 4px; }
-  .cp-list .jb-job { padding: 16px; }
   /* Results filter as you type, so on a phone the field gets the whole width */
   .cp-search .jb-btn { display: none; }
   .cp-elsewhere { padding: 16px 18px; }

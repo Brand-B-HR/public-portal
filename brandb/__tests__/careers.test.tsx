@@ -1,13 +1,36 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect, useReducer } from 'react';
 
 import CareersContent from '@/app/careers/CareersContent';
-import { CareersError, CareersPage } from '@/lib/careers';
+import { CareersError, CareersPage, EMPTY_FACETS, JobQuery, isClosingSoon } from '@/lib/careers';
 
+/**
+ * A stand-in for the address bar. The page now keeps the search, the chips, the order and the page
+ * number in the URL, so a test that clicks a chip is testing a navigation: the fake router writes
+ * the new URL here and wakes the components reading it, the way Next's own router does.
+ */
 const searchParams = { current: new URLSearchParams() };
+const reading = new Set<() => void>();
+
+const replace = vi.fn((url: string) => {
+  searchParams.current = new URLSearchParams(url.split('?')[1] ?? '');
+  reading.forEach((wake) => wake());
+});
 
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => searchParams.current,
+  useSearchParams: () => {
+    const [, wake] = useReducer((n: number) => n + 1, 0);
+    useEffect(() => {
+      reading.add(wake);
+      return () => {
+        reading.delete(wake);
+      };
+    }, [wake]);
+    return searchParams.current;
+  },
+  useRouter: () => ({ replace }),
+  usePathname: () => '/careers/',
 }));
 
 const fetchCareersPage = vi.fn();
@@ -20,11 +43,16 @@ vi.mock('@/lib/careers', async () => {
   };
 });
 
-const page = (over: Partial<CareersPage> = {}): CareersPage => ({
-  businessName: 'Acme Apparels',
-  businessLogoUrl: null,
-  careersSlug: 'acme-apparels',
-  openings: [
+/**
+ * A page as the server now answers: one page of roles, plus the counts the chips and the pager are
+ * drawn from. `openings` alone is no longer enough to know how many roles an employer has open.
+ */
+const page = (over: Partial<CareersPage> = {}): CareersPage => {
+  const built: CareersPage = {
+    businessName: 'Acme Apparels',
+    businessLogoUrl: null,
+    careersSlug: 'acme-apparels',
+    openings: [
     {
       slug: 'abc123',
       jobTitle: 'Senior Accountant',
@@ -32,15 +60,51 @@ const page = (over: Partial<CareersPage> = {}): CareersPage => ({
       experienceLevel: '5_10',
       summary: 'Own the month-end close.',
       closesAt: null,
-      publishedAt: '2026-11-01T00:00:00Z',
-    },
-  ],
-  ...over,
+        publishedAt: '2026-11-01T00:00:00Z',
+      },
+    ],
+    totalCount: 0,
+    totalOpenCount: 0,
+    page: 1,
+    pageSize: 20,
+    totalPages: 1,
+    facets: EMPTY_FACETS,
+    ...over,
+  };
+
+  // Unless a test says otherwise, every role it listed is a role that matched and is open, and
+  // they all fit on the one page — the shape the server answers with for a small employer.
+  const counted = over.totalCount ?? built.openings.length;
+
+  return {
+    ...built,
+    totalCount: counted,
+    totalOpenCount: over.totalOpenCount ?? counted,
+    totalPages: over.totalPages ?? Math.max(1, Math.ceil(counted / built.pageSize)),
+    facets: over.facets ?? facetsFor(built.openings),
+  };
+};
+
+/** The facet counts a server would send back for exactly these roles, unfiltered. */
+const facetsFor = (openings: CareersPage['openings']): CareersPage['facets'] => ({
+  ...EMPTY_FACETS,
+  employmentTypes: {
+    allCount: openings.length,
+    options: [...new Set(openings.map((o) => o.employmentType))].sort().map((value) => ({
+      value,
+      label: value,
+      count: openings.filter((o) => o.employmentType === value).length,
+    })),
+  },
+  closingSoonCount: openings.filter((o) => isClosingSoon(o.closesAt)).length,
+  unfilteredCount: openings.length,
 });
 
 describe('CareersContent', () => {
   beforeEach(() => {
     searchParams.current = new URLSearchParams('c=acme-apparels');
+    reading.clear();
+    replace.mockClear();
     fetchCareersPage.mockReset();
   });
 
@@ -159,36 +223,122 @@ describe('CareersContent', () => {
     expect(fetchCareersPage).toHaveBeenCalledTimes(2);
   });
 
-  it('filters by job type and search once a business has several roles', async () => {
+  it('sends the job type and the search to the server and shows what comes back', async () => {
+    const base = page().openings[0];
+    const all = [
+      { ...base, slug: 'a', jobTitle: 'Senior Accountant', employmentType: 'Permanent' },
+      { ...base, slug: 'b', jobTitle: 'Store Assistant', employmentType: 'Contract', summary: 'Help customers.' },
+      { ...base, slug: 'c', jobTitle: 'Payroll Officer', employmentType: 'Permanent', summary: 'Run payroll.' },
+      { ...base, slug: 'd', jobTitle: 'Driver', employmentType: 'Contract', summary: 'Deliver orders.' },
+    ];
+
+    // Stands in for the server: it is the one that searches and filters now.
+    fetchCareersPage.mockImplementation((_slug: string, query: JobQuery) => {
+      const matching = all.filter(
+        (o) =>
+          (!query.employmentType || o.employmentType === query.employmentType) &&
+          (!query.query || o.jobTitle.toLowerCase().includes(query.query.trim().toLowerCase())),
+      );
+      return Promise.resolve(
+        page({
+          openings: matching,
+          totalCount: matching.length,
+          totalOpenCount: all.length,
+          facets: facetsFor(all),
+        }),
+      );
+    });
+
+    render(<CareersContent />);
+
+    // The first list is the roles; the second is the how-applying steps.
+    expect(within((await screen.findAllByRole('list'))[0]).getAllByRole('listitem')).toHaveLength(4);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Contract' }));
+    await waitFor(() =>
+      expect(within(screen.getAllByRole('list')[0]).getAllByRole('listitem')).toHaveLength(2),
+    );
+    expect(screen.getByRole('button', { name: 'Contract' })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.type(screen.getByRole('searchbox'), 'driver');
+    await waitFor(() => {
+      const list = screen.getAllByRole('list')[0];
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(list).getByText('Driver')).toBeInTheDocument();
+    });
+
+    await userEvent.clear(screen.getByRole('searchbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'All' }));
+    await waitFor(() =>
+      expect(within(screen.getAllByRole('list')[0]).getAllByRole('listitem')).toHaveLength(4),
+    );
+  });
+
+  it('pages through an employer with more roles than fit on one page', async () => {
+    const base = page().openings[0];
+    fetchCareersPage.mockImplementation((_slug: string, query: JobQuery) =>
+      Promise.resolve(
+        page({
+          openings: [{ ...base, slug: `p${query.page}`, jobTitle: `Role on page ${query.page}` }],
+          totalCount: 34,
+          totalOpenCount: 34,
+          page: query.page,
+          pageSize: 20,
+          totalPages: 2,
+        }),
+      ),
+    );
+
+    render(<CareersContent />);
+
+    expect(await screen.findByText('Role on page 1')).toBeInTheDocument();
+    expect(screen.getByText('1–20')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(await screen.findByText('Role on page 2')).toBeInTheDocument();
+    expect(screen.getByText('21–34')).toBeInTheDocument();
+    expect(fetchCareersPage).toHaveBeenLastCalledWith('acme-apparels', expect.objectContaining({ page: 2 }));
+    // The page number is in the link, so the candidate can send on the page they are looking at.
+    expect(replace).toHaveBeenLastCalledWith('/careers/?c=acme-apparels&page=2', { scroll: false });
+  });
+
+  it('asks for the search, the chip, the order and the page the link carries', async () => {
+    searchParams.current = new URLSearchParams('c=acme-apparels&q=driver&type=Contract&soon=1&sort=title&page=2');
+    fetchCareersPage.mockResolvedValue(page({ totalCount: 34, page: 2, pageSize: 20, totalPages: 2 }));
+
+    render(<CareersContent />);
+
+    await waitFor(() => expect(fetchCareersPage).toHaveBeenCalled());
+    expect(fetchCareersPage).toHaveBeenCalledWith(
+      'acme-apparels',
+      expect.objectContaining({
+        query: 'driver',
+        employmentType: 'Contract',
+        closingSoon: true,
+        sort: 'title',
+        page: 2,
+      }),
+    );
+  });
+
+  it('keeps the employer in the link and drops a filter that was cleared', async () => {
+    searchParams.current = new URLSearchParams('c=acme-apparels&type=Contract&page=3');
     const base = page().openings[0];
     fetchCareersPage.mockResolvedValue(
       page({
-        openings: [
-          { ...base, slug: 'a', jobTitle: 'Senior Accountant', employmentType: 'Permanent' },
-          { ...base, slug: 'b', jobTitle: 'Store Assistant', employmentType: 'Contract', summary: 'Help customers.' },
-          { ...base, slug: 'c', jobTitle: 'Payroll Officer', employmentType: 'Permanent', summary: 'Run payroll.' },
-          { ...base, slug: 'd', jobTitle: 'Driver', employmentType: 'Contract', summary: 'Deliver orders.' },
-        ],
+        openings: [base, { ...base, slug: 'b', jobTitle: 'Driver', employmentType: 'Contract' }],
+        facets: facetsFor([base, { ...base, slug: 'b', employmentType: 'Contract' }]),
       }),
     );
 
     render(<CareersContent />);
 
-    // The first list is the roles; the second is the how-applying steps.
-    const list = (await screen.findAllByRole('list'))[0];
-    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    await userEvent.click(await screen.findByRole('button', { name: 'All' }));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Contract' }));
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Contract' })).toHaveAttribute('aria-pressed', 'true');
-
-    await userEvent.type(screen.getByRole('searchbox'), 'driver');
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(list).getByText('Driver')).toBeInTheDocument();
-
-    await userEvent.type(screen.getByRole('searchbox'), 'zzz');
-    await userEvent.click(await screen.findByRole('button', { name: 'Show all roles' }));
-    expect(within(screen.getAllByRole('list')[0]).getAllByRole('listitem')).toHaveLength(4);
+    // Page three of this employer's contract roles is not page three of all of them, so the page
+    // number goes with the filter — but the employer the page is about never does.
+    expect(replace).toHaveBeenLastCalledWith('/careers/?c=acme-apparels', { scroll: false });
   });
 
   it('keeps a single role uncluttered: no search, filters or sort', async () => {

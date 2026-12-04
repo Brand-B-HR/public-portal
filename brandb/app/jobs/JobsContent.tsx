@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowRight,
   BarChart3,
   Briefcase,
   Clock,
@@ -17,25 +16,24 @@ import {
 
 import DemoLink from "@/components/landing/DemoLink";
 import PortalLink from "@/components/landing/PortalLink";
-import { BusinessLogo, JobCard, JobsSkeleton } from "@/components/jobs/JobCard";
+import { JobGridCard, JobsSkeleton } from "@/components/jobs/JobCard";
+import { Pager } from "@/components/jobs/Pager";
 import {
   CAREERS_PARAM,
   CLOSING_SOON_DAYS,
   CareersError,
   EMPTY_FILTERS,
-  EXPERIENCE_OPTIONS,
   JobFilters,
-  JobListing,
+  JobQuery,
   JobSort,
+  JobsPage,
+  ListingFacetGroup,
   ROLE_PARAM,
   SORT_OPTIONS,
   SOURCE_PARAM,
   experienceLabel,
   fetchJobs,
-  filterJobs,
-  groupByBusiness,
   parseSort,
-  sortJobs,
 } from "@/lib/careers";
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -49,9 +47,14 @@ const careersHref = (careersSlug: string) =>
 
 type StringFilter = "query" | "experience" | "employmentType" | "business";
 
+/** How long typing settles before the board asks the server for a page. */
+const TYPING_SETTLES_MS = 300;
+
 /**
- * The all-businesses jobs board. Filters and sort live in the query string (`q`, `exp`, `type`,
- * `b`, `soon`, `sort`) so a filtered view can be shared.
+ * The all-businesses jobs board. Filters, sort and page number live in the query string (`q`,
+ * `exp`, `type`, `b`, `soon`, `sort`, `page`) so a filtered view can be shared, and they travel to
+ * the server with every request: the board holds one page of roles, so searching, filtering,
+ * ordering and counting are the server's to do.
  */
 export default function JobsContent() {
   const searchParams = useSearchParams();
@@ -66,35 +69,54 @@ export default function JobsContent() {
     closingSoon: searchParams.get("soon") === "1",
   };
   const sort = parseSort(searchParams.get("sort"));
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-  const [jobs, setJobs] = useState<JobListing[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Typing changes the address bar on every keystroke; it changes what we ask the server for only
+  // once the typing stops, so a slow search does not send a request per letter.
+  const [typed, setTyped] = useState(filters.query);
+  useEffect(() => {
+    if (typed === filters.query) return;
+    const timer = setTimeout(() => setTyped(filters.query), TYPING_SETTLES_MS);
+    return () => clearTimeout(timer);
+  }, [filters.query, typed]);
+
+  const [data, setData] = useState<JobsPage | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const results = useRef<HTMLElement>(null);
 
+  // What this render would ask the server for, and a key that changes only when the asking does.
+  const query: JobQuery = { ...filters, query: typed, sort, page };
+  const asked = useRef(query);
+  asked.current = query;
+  const request = JSON.stringify([query, attempt]);
+
   useEffect(() => {
     let active = true;
 
-    fetchJobs()
+    setBusy(true);
+    fetchJobs(asked.current)
       .then((result) => {
-        if (active) setJobs(result);
+        if (!active) return;
+        setData(result);
+        setError("");
       })
       .catch((err: unknown) => {
         if (!active) return;
         setError(err instanceof CareersError ? err.message : "We could not load the job listings.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setBusy(false);
       });
 
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [request]);
 
-  const navigate = (next: JobFilters, nextSort: JobSort = sort) => {
+  const navigate = (next: JobFilters, nextSort: JobSort = sort, nextPage = 1) => {
     const params = new URLSearchParams();
     if (next.query) params.set("q", next.query);
     if (next.experience) params.set("exp", next.experience);
@@ -102,31 +124,28 @@ export default function JobsContent() {
     if (next.business) params.set("b", next.business);
     if (next.closingSoon) params.set("soon", "1");
     if (nextSort !== "newest") params.set("sort", nextSort);
+    if (nextPage > 1) params.set("page", String(nextPage));
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
+  // Changing what is being looked for starts again at page one: page four of one search is not a
+  // page of the next one.
   const setFilter = (key: StringFilter, value: string) => navigate({ ...filters, [key]: value });
   const clearFilters = () => navigate(EMPTY_FILTERS);
 
-  const businesses = useMemo(() => groupByBusiness(jobs), [jobs]);
-  const employmentTypes = useMemo(
-    () => [...new Set(jobs.map((j) => j.employmentType))].sort(),
-    [jobs],
-  );
+  const goToPage = (next: number) => {
+    navigate(filters, sort, next);
+    results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
-  /** How many roles a filter option would show, given every other filter as it is now. */
-  const countWith = (key: StringFilter, value: string) =>
-    filterJobs(jobs, { ...filters, [key]: value }).length;
-
-  const groups = groupByBusiness(filterJobs(jobs, filters)).map((g) => ({
-    ...g,
-    jobs: sortJobs(g.jobs, sort),
-  }));
-  const total = groups.reduce((n, g) => n + g.jobs.length, 0);
+  const jobs = data?.jobs ?? [];
+  const total = data?.totalCount ?? 0;
+  const facets = data?.facets;
+  const nothingOpenAtAll = (data?.totalOpenCount ?? 0) === 0;
 
   const businessName = (slug: string) =>
-    businesses.find((b) => b.careersSlug === slug)?.businessName ?? slug;
+    facets?.businesses.options.find((b) => b.value === slug)?.label ?? slug;
 
   const chips: { key: string; label: string; remove: () => void }[] = [];
   if (filters.query) chips.push({ key: "q", label: `“${filters.query}”`, remove: () => setFilter("query", "") });
@@ -150,6 +169,10 @@ export default function JobsContent() {
     results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  // The skeleton is for the first load only. Later requests keep the page that is on screen and
+  // dim it, so changing a filter does not blank the board and throw the scroll position away.
+  const firstLoad = busy && !data && !error;
+
   return (
     <main>
       <JobsHero />
@@ -171,9 +194,9 @@ export default function JobsContent() {
             <span className="sr-only">Experience</span>
             <select value={filters.experience} onChange={(e) => setFilter("experience", e.target.value)}>
               <option value="">Any experience</option>
-              {EXPERIENCE_OPTIONS.map((o) => (
-                <option key={o} value={o}>
-                  {experienceLabel(o)}
+              {(facets?.experienceLevels.options ?? []).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {experienceLabel(o.value) ?? o.label}
                 </option>
               ))}
             </select>
@@ -183,9 +206,9 @@ export default function JobsContent() {
             <span className="sr-only">Job type</span>
             <select value={filters.employmentType} onChange={(e) => setFilter("employmentType", e.target.value)}>
               <option value="">Any job type</option>
-              {employmentTypes.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              {(facets?.employmentTypes.options ?? []).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
             </select>
@@ -209,9 +232,9 @@ export default function JobsContent() {
       </div>
 
       <div className="lp-container jb-body">
-        {loading && <JobsSkeleton />}
+        {firstLoad && <JobsSkeleton />}
 
-        {!loading && error && (
+        {!firstLoad && error && (
           <div className="jb-state" role="alert">
             <span className="jb-state-icon" data-tone="warn">
               <TriangleAlert size={30} aria-hidden="true" />
@@ -219,11 +242,14 @@ export default function JobsContent() {
             <h2>We couldn’t load the jobs</h2>
             <p>{error}</p>
             <div className="jb-state-actions">
-              <button type="button" className="jb-btn jb-btn--navy jb-btn--sm" onClick={() => {
+              <button
+                type="button"
+                className="jb-btn jb-btn--navy jb-btn--sm"
+                onClick={() => {
                   setError("");
-                  setLoading(true);
                   setAttempt((n) => n + 1);
-                }}>
+                }}
+              >
                 <RefreshCw size={16} aria-hidden="true" />
                 Try again
               </button>
@@ -231,7 +257,7 @@ export default function JobsContent() {
           </div>
         )}
 
-        {!loading && !error && (
+        {!firstLoad && !error && data && (
           <div className="jb-layout">
             <aside id="jb-filters" className="jb-filters" aria-label="Filters" data-open={filtersOpen}>
               <div className="jb-filters-head">
@@ -256,8 +282,7 @@ export default function JobsContent() {
                 value={filters.employmentType}
                 onChange={(v) => setFilter("employmentType", v)}
                 allLabel="All types"
-                allCount={countWith("employmentType", "")}
-                options={employmentTypes.map((t) => ({ value: t, label: t, count: countWith("employmentType", t) }))}
+                group={data.facets.employmentTypes}
               />
               <FilterGroup
                 legend="Experience"
@@ -265,12 +290,8 @@ export default function JobsContent() {
                 value={filters.experience}
                 onChange={(v) => setFilter("experience", v)}
                 allLabel="Any level"
-                allCount={countWith("experience", "")}
-                options={EXPERIENCE_OPTIONS.map((o) => ({
-                  value: o,
-                  label: experienceLabel(o) ?? o,
-                  count: countWith("experience", o),
-                }))}
+                group={data.facets.experienceLevels}
+                label={(value, fallback) => experienceLabel(value) ?? fallback}
               />
               <FilterGroup
                 legend="Business"
@@ -278,12 +299,7 @@ export default function JobsContent() {
                 value={filters.business}
                 onChange={(v) => setFilter("business", v)}
                 allLabel="All businesses"
-                allCount={countWith("business", "")}
-                options={businesses.map((b) => ({
-                  value: b.careersSlug,
-                  label: b.businessName,
-                  count: countWith("business", b.careersSlug),
-                }))}
+                group={data.facets.businesses}
               />
 
               <label className="jb-soon-toggle">
@@ -308,13 +324,14 @@ export default function JobsContent() {
               </button>
             </aside>
 
-            <section ref={results} className="jb-results" aria-label="Results">
+            <section ref={results} className="jb-results" aria-label="Results" aria-busy={busy}>
               <div className="jb-results-head">
                 <p className="jb-total" aria-live="polite">
                   <strong>
                     {total} open {total === 1 ? "role" : "roles"}
                   </strong>
-                  {total > 0 && ` at ${groups.length} ${groups.length === 1 ? "business" : "businesses"}`}
+                  {total > 0 &&
+                    ` at ${data.businessCount} ${data.businessCount === 1 ? "business" : "businesses"}`}
                 </p>
                 <div className="jb-chips">
                   {chips.map((chip) => (
@@ -354,7 +371,7 @@ export default function JobsContent() {
                   <span className="jb-state-icon">
                     <SearchX size={30} aria-hidden="true" />
                   </span>
-                  {jobs.length === 0 ? (
+                  {nothingOpenAtAll ? (
                     <>
                       <h2>No open roles right now</h2>
                       <p>New roles are added as businesses on Brand B HR start hiring. Check back soon.</p>
@@ -372,28 +389,31 @@ export default function JobsContent() {
                   )}
                 </div>
               ) : (
-                groups.map((group) => (
-                  <article key={group.careersSlug} className="jb-biz" aria-labelledby={`biz-${group.careersSlug}`}>
-                    <header className="jb-biz-head">
-                      <BusinessLogo name={group.businessName} slug={group.careersSlug} url={group.businessLogoUrl} />
-                      <div>
-                        <h2 id={`biz-${group.careersSlug}`}>{group.businessName}</h2>
-                        <p>
-                          {group.jobs.length} open {group.jobs.length === 1 ? "role" : "roles"}
-                        </p>
-                      </div>
-                      <a className="jb-biz-link" href={careersHref(group.careersSlug)}>
-                        Careers page<span className="sr-only"> for {group.businessName}</span>
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </a>
-                    </header>
-                    <ul className="jb-jobs">
-                      {group.jobs.map((job) => (
-                        <JobCard key={job.slug} job={job} href={applyHref(job.slug)} />
-                      ))}
-                    </ul>
-                  </article>
-                ))
+                <>
+                  <ul className="jb-grid" data-busy={busy}>
+                    {jobs.map((job) => (
+                      <JobGridCard
+                        key={job.slug}
+                        job={job}
+                        href={applyHref(job.slug)}
+                        business={{
+                          name: job.businessName,
+                          slug: job.careersSlug,
+                          logoUrl: job.businessLogoUrl,
+                          careersHref: careersHref(job.careersSlug),
+                        }}
+                      />
+                    ))}
+                  </ul>
+                  <Pager
+                    page={data.page}
+                    totalPages={data.totalPages}
+                    totalCount={total}
+                    pageSize={data.pageSize}
+                    onGo={goToPage}
+                    noun="role"
+                  />
+                </>
               )}
             </section>
           </div>
@@ -435,27 +455,28 @@ function FilterGroup({
   value,
   onChange,
   allLabel,
-  allCount,
-  options,
+  group,
+  label = (_value, fallback) => fallback,
 }: {
   legend: string;
   name: string;
   value: string;
   onChange: (value: string) => void;
   allLabel: string;
-  allCount: number;
-  options: { value: string; label: string; count: number }[];
+  group: ListingFacetGroup;
+  label?: (value: string, fallback: string) => string;
 }) {
   // An option nothing matches is still offered when it is the one chosen, so it can be seen and undone.
-  const shown = options.filter((o) => o.count > 0 || o.value === value);
+  const shown = group.options.filter((o) => o.count > 0 || o.value === value);
+  if (shown.length === 0) return null;
 
   return (
     <fieldset className="jb-group">
       <legend>{legend}</legend>
-      {[{ value: "", label: allLabel, count: allCount }, ...shown].map((o) => (
+      {[{ value: "", label: allLabel, count: group.allCount }, ...shown].map((o) => (
         <label key={o.value || "all"} className="jb-opt" data-empty={o.count === 0}>
           <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
-          <span>{o.label}</span>
+          <span>{o.value ? label(o.value, o.label) : o.label}</span>
           <span className="jb-num">{o.count}</span>
         </label>
       ))}

@@ -28,7 +28,16 @@ export interface CareersPage {
   businessName: string;
   businessLogoUrl: string | null;
   careersSlug: string;
+  /** One page of this employer's open roles. */
   openings: CareersOpening[];
+  /** Roles matching the search and filters, across every page. */
+  totalCount: number;
+  /** Roles this employer has open in total, whatever was filtered out. */
+  totalOpenCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  facets: ListingFacets;
 }
 
 export interface PublicPosting {
@@ -137,20 +146,37 @@ const failureFor = async (response: Response): Promise<CareersError> => {
 const unconfigured = () =>
   new CareersError("network", "This careers site is not finished being set up yet.");
 
-/** A business's careers page, by the slug in the link. */
-export const fetchCareersPage = async (careersSlug: string): Promise<CareersPage> => {
+/**
+ * One page of a business's careers page, by the slug in the link. Like the jobs board, the search,
+ * the filters and the order are the server's to apply, so they travel with the request.
+ */
+export const fetchCareersPage = async (careersSlug: string, query: JobQuery): Promise<CareersPage> => {
   if (!isConfigured()) throw unconfigured();
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl()}/api/public/careers/${encodeURIComponent(careersSlug)}`);
+    response = await fetch(
+      `${apiBaseUrl()}/api/public/careers/${encodeURIComponent(careersSlug)}?${listingParams(query)}`,
+    );
   } catch {
     throw new CareersError("network", "We couldn't reach the job listings. Please try again.");
   }
 
   if (!response.ok) throw await failureFor(response);
 
-  return (await response.json()) as CareersPage;
+  const body = (await response.json()) as Partial<CareersPage>;
+  const openings = Array.isArray(body.openings) ? body.openings : [];
+
+  return {
+    businessName: body.businessName ?? "",
+    businessLogoUrl: body.businessLogoUrl ?? null,
+    careersSlug: body.careersSlug ?? careersSlug,
+    openings,
+    ...pagingFrom(body, openings.length),
+    totalOpenCount:
+      typeof body.totalOpenCount === "number" ? body.totalOpenCount : openings.length,
+    facets: facetsFrom(body.facets),
+  };
 };
 
 /** One role, by the slug in an apply link. */
@@ -341,30 +367,155 @@ export interface JobListing extends CareersOpening {
   careersSlug: string;
 }
 
+/** One filter option as the server counted it: what to send back, what to call it, what it shows. */
+export interface ListingFacet {
+  value: string;
+  label: string;
+  count: number;
+}
+
+/** One group of filter options, with what choosing none of them would leave. */
+export interface ListingFacetGroup {
+  allCount: number;
+  options: ListingFacet[];
+}
+
 /**
- * Every published role across every business.
- *
- * Expects `GET /api/public/jobs` to return `{ jobs: JobListing[] }`. Filtering and grouping happen
- * in the browser: the site is static, and a board of open roles is small enough to hold at once.
+ * What a listing's filters should offer. Counted by the server, because the browser holds one page
+ * of roles and could only ever count that page.
  */
-export const fetchJobs = async (): Promise<JobListing[]> => {
+export interface ListingFacets {
+  employmentTypes: ListingFacetGroup;
+  experienceLevels: ListingFacetGroup;
+  /** No options on a careers page, which is one employer by definition. */
+  businesses: ListingFacetGroup;
+  closingSoonCount: number;
+  /** What clearing the type, experience and employer filters would leave. */
+  unfilteredCount: number;
+}
+
+const EMPTY_GROUP: ListingFacetGroup = { allCount: 0, options: [] };
+
+export const EMPTY_FACETS: ListingFacets = {
+  employmentTypes: EMPTY_GROUP,
+  experienceLevels: EMPTY_GROUP,
+  businesses: EMPTY_GROUP,
+  closingSoonCount: 0,
+  unfilteredCount: 0,
+};
+
+/** Roles per page. The server decides; this is what we ask for and what we assume it used. */
+export const DEFAULT_PAGE_SIZE = 20;
+
+/** Everything a listing request carries: what to match, how to order it, and which page. */
+export interface JobQuery extends JobFilters {
+  sort: JobSort;
+  page: number;
+}
+
+export const firstPage = (filters: JobFilters, sort: JobSort): JobQuery => ({ ...filters, sort, page: 1 });
+
+/** One page of roles, with the counts needed to draw the filters and the pager. */
+export interface JobsPage {
+  jobs: JobListing[];
+  /** Roles matching the search and filters, across every page. */
+  totalCount: number;
+  /** Roles open anywhere, whatever was filtered out. */
+  totalOpenCount: number;
+  businessCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  facets: ListingFacets;
+}
+
+/** The query string for a listing request. Empty filters are left out rather than sent empty. */
+const listingParams = (query: JobQuery): string => {
+  const params = new URLSearchParams();
+
+  if (query.query.trim()) params.set("q", query.query.trim());
+  if (query.experience) params.set("experience", query.experience);
+  if (query.employmentType) params.set("employmentType", query.employmentType);
+  if (query.business) params.set("business", query.business);
+  if (query.closingSoon) params.set("closingSoon", "true");
+  params.set("sort", query.sort);
+  params.set("page", String(Math.max(1, Math.trunc(query.page) || 1)));
+  params.set("pageSize", String(DEFAULT_PAGE_SIZE));
+
+  return params.toString();
+};
+
+const facetsFrom = (value: unknown): ListingFacets => {
+  const raw = (value ?? {}) as Partial<ListingFacets>;
+  const group = (v: ListingFacetGroup | undefined): ListingFacetGroup => ({
+    allCount: v?.allCount ?? 0,
+    options: Array.isArray(v?.options) ? v.options : [],
+  });
+
+  return {
+    employmentTypes: group(raw.employmentTypes),
+    experienceLevels: group(raw.experienceLevels),
+    businesses: group(raw.businesses),
+    closingSoonCount: raw.closingSoonCount ?? 0,
+    unfilteredCount: raw.unfilteredCount ?? 0,
+  };
+};
+
+/**
+ * Paging as the server reported it. An API that has not learned to page yet answers with the whole
+ * list and no counts, so the page it did send is treated as the only page rather than as page one
+ * of an unknown number — a listing is never left offering a "next" that does not exist.
+ */
+const pagingFrom = (
+  body: Partial<Pick<JobsPage, "totalCount" | "page" | "pageSize" | "totalPages">>,
+  received: number,
+) => {
+  const pageSize = body.pageSize && body.pageSize > 0 ? body.pageSize : DEFAULT_PAGE_SIZE;
+  const totalCount = typeof body.totalCount === "number" ? body.totalCount : received;
+
+  return {
+    totalCount,
+    page: body.page && body.page > 0 ? body.page : 1,
+    pageSize,
+    totalPages:
+      typeof body.totalPages === "number" ? body.totalPages : Math.max(1, Math.ceil(totalCount / pageSize)),
+  };
+};
+
+/**
+ * One page of the all-businesses jobs board.
+ *
+ * Expects `GET /api/public/jobs` to answer `{ jobs, totalCount, page, pageSize, totalPages, facets }`.
+ * The search, the filters and the order go to the server with the request: a page filtered in the
+ * browser would be filtered against the twenty roles it happens to hold, not against every role open.
+ */
+export const fetchJobs = async (query: JobQuery): Promise<JobsPage> => {
   if (!isConfigured()) throw unconfigured();
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl()}/api/public/jobs`);
+    response = await fetch(`${apiBaseUrl()}/api/public/jobs?${listingParams(query)}`);
   } catch {
     throw new CareersError("network", "We could not reach the job listings. Please try again.");
   }
 
   if (!response.ok) throw await failureFor(response);
 
-  const body = (await response.json()) as { jobs?: JobListing[] };
-  return Array.isArray(body.jobs) ? body.jobs : [];
-};
+  const body = (await response.json()) as Partial<JobsPage>;
+  const jobs = Array.isArray(body.jobs) ? body.jobs : [];
+  const paging = pagingFrom(body, jobs.length);
 
-/** Experience bands in the order a filter should offer them. */
-export const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS);
+  return {
+    jobs,
+    ...paging,
+    totalOpenCount: typeof body.totalOpenCount === "number" ? body.totalOpenCount : paging.totalCount,
+    businessCount:
+      typeof body.businessCount === "number"
+        ? body.businessCount
+        : new Set(jobs.map((j) => j.careersSlug)).size,
+    facets: facetsFrom(body.facets),
+  };
+};
 
 export interface JobFilters {
   query: string;
@@ -383,23 +534,6 @@ export const EMPTY_FILTERS: JobFilters = {
   closingSoon: false,
 };
 
-/** Applies the board's filters. Empty fields match everything. */
-export const filterJobs = (jobs: JobListing[], filters: JobFilters): JobListing[] => {
-  const q = filters.query.trim().toLowerCase();
-
-  return jobs.filter((job) => {
-    if (filters.closingSoon && !isClosingSoon(job.closesAt)) return false;
-    if (filters.experience && job.experienceLevel !== filters.experience) return false;
-    if (filters.employmentType && job.employmentType !== filters.employmentType) return false;
-    if (filters.business && job.careersSlug !== filters.business) return false;
-    if (q) {
-      const haystack = `${job.jobTitle} ${job.businessName} ${job.summary ?? ""}`.toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
-};
-
 export type JobSort = "newest" | "closing" | "title";
 
 export const SORT_OPTIONS: { value: JobSort; label: string }[] = [
@@ -408,54 +542,11 @@ export const SORT_OPTIONS: { value: JobSort; label: string }[] = [
   { value: "title", label: "Job title A–Z" },
 ];
 
-export const parseSort = (value: string | null): JobSort =>
-  SORT_OPTIONS.some((o) => o.value === value) ? (value as JobSort) : "newest";
+/**
+ * The order a `sort` parameter asks for, or `fallback` when it asks for nothing we offer. The two
+ * listings start from different orders — the board newest first, a careers page closing soonest —
+ * so the default is the caller's to give.
+ */
+export const parseSort = (value: string | null, fallback: JobSort = "newest"): JobSort =>
+  SORT_OPTIONS.some((o) => o.value === value) ? (value as JobSort) : fallback;
 
-/** Orders roles; missing dates go last whichever way is asked. Returns a new array. */
-export const sortJobs = <T extends CareersOpening>(jobs: T[], sort: JobSort): T[] => {
-  const time = (iso: string | null) => {
-    const t = iso ? new Date(iso).getTime() : NaN;
-    return Number.isNaN(t) ? null : t;
-  };
-  const byDate = (pick: (j: T) => string | null, dir: 1 | -1) => (a: T, b: T) => {
-    const ta = time(pick(a));
-    const tb = time(pick(b));
-    if (ta === null && tb === null) return a.jobTitle.localeCompare(b.jobTitle);
-    if (ta === null) return 1;
-    if (tb === null) return -1;
-    return (ta - tb) * dir;
-  };
-
-  const copy = [...jobs];
-  if (sort === "title") return copy.sort((a, b) => a.jobTitle.localeCompare(b.jobTitle));
-  if (sort === "closing") return copy.sort(byDate((j) => j.closesAt, 1));
-  return copy.sort(byDate((j) => j.publishedAt, -1));
-};
-
-export interface BusinessGroup {
-  careersSlug: string;
-  businessName: string;
-  businessLogoUrl: string | null;
-  jobs: JobListing[];
-}
-
-/** Groups roles under their business, businesses sorted by name. */
-export const groupByBusiness = (jobs: JobListing[]): BusinessGroup[] => {
-  const groups = new Map<string, BusinessGroup>();
-
-  for (const job of jobs) {
-    let group = groups.get(job.careersSlug);
-    if (!group) {
-      group = {
-        careersSlug: job.careersSlug,
-        businessName: job.businessName,
-        businessLogoUrl: job.businessLogoUrl,
-        jobs: [],
-      };
-      groups.set(job.careersSlug, group);
-    }
-    group.jobs.push(job);
-  }
-
-  return [...groups.values()].sort((a, b) => a.businessName.localeCompare(b.businessName));
-};

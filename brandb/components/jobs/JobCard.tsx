@@ -18,58 +18,6 @@ import {
  * which both pages load.
  */
 
-/** One role: title, badges, type, experience, closing date, summary and the apply button. */
-export function JobCard({ job, href }: { job: CareersOpening; href: string }) {
-  const experience = experienceLabel(job.experienceLevel);
-  const closing = closingLabel(job.closesAt);
-  const posted = postedLabel(job.publishedAt);
-
-  return (
-    <li className="jb-job">
-      <div className="jb-job-main">
-        <div className="jb-job-title">
-          <h3>
-            <a href={href}>{job.jobTitle}</a>
-          </h3>
-          {isClosingSoon(job.closesAt) && (
-            <span className="jb-badge jb-badge--soon">
-              <Clock size={12} aria-hidden="true" />
-              Closing soon
-            </span>
-          )}
-          {isNewRole(job.publishedAt) && <span className="jb-badge jb-badge--new">New</span>}
-        </div>
-        <div className="jb-meta">
-          <span>
-            <Briefcase size={15} aria-hidden="true" />
-            {job.employmentType}
-          </span>
-          {experience && (
-            <span>
-              <BarChart3 size={15} aria-hidden="true" />
-              {experience}
-            </span>
-          )}
-          {closing && (
-            <span>
-              <CalendarDays size={15} aria-hidden="true" />
-              {closing}
-            </span>
-          )}
-        </div>
-        {job.summary && <p className="jb-summary">{job.summary}</p>}
-      </div>
-      <div className="jb-job-side">
-        <a href={href} className="jb-btn jb-btn--primary">
-          View &amp; apply<span className="sr-only">: {job.jobTitle}</span>
-          <ArrowRight size={16} aria-hidden="true" />
-        </a>
-        {posted && <span className="jb-posted">{posted}</span>}
-      </div>
-    </li>
-  );
-}
-
 /**
  * The business's logo, or its initials when it has none or the image fails to load. Decorative:
  * the business is always named in text right beside it.
@@ -121,5 +69,77 @@ export function JobsSkeleton({ label = "Loading jobs…" }: { label?: string }) 
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * One role as a self-contained card for a grid of roles. `business` adds a logo and name linking
+ * to that business's careers page: the jobs board passes it, since it mixes businesses in one
+ * grid, while a careers page leaves it off because the page already names the business.
+ */
+export function JobGridCard({
+  job,
+  href,
+  business,
+}: {
+  job: CareersOpening;
+  href: string;
+  business?: { name: string; slug: string; logoUrl: string | null; careersHref: string };
+}) {
+  const experience = experienceLabel(job.experienceLevel);
+  const closing = closingLabel(job.closesAt);
+  const posted = postedLabel(job.publishedAt);
+
+  return (
+    <li className="jb-card">
+      {business && (
+        <a className="jb-card-biz" href={business.careersHref}>
+          <BusinessLogo name={business.name} slug={business.slug} url={business.logoUrl} className="jb-logo--sm" />
+          <span className="jb-card-biz-name">{business.name}</span>
+        </a>
+      )}
+
+      <div className="jb-card-title">
+        <h3>
+          <a href={href}>{job.jobTitle}</a>
+        </h3>
+        {isClosingSoon(job.closesAt) && (
+          <span className="jb-badge jb-badge--soon">
+            <Clock size={12} aria-hidden="true" />
+            Closing soon
+          </span>
+        )}
+        {isNewRole(job.publishedAt) && <span className="jb-badge jb-badge--new">New</span>}
+      </div>
+
+      <div className="jb-meta">
+        <span>
+          <Briefcase size={15} aria-hidden="true" />
+          {job.employmentType}
+        </span>
+        {experience && (
+          <span>
+            <BarChart3 size={15} aria-hidden="true" />
+            {experience}
+          </span>
+        )}
+        {closing && (
+          <span>
+            <CalendarDays size={15} aria-hidden="true" />
+            {closing}
+          </span>
+        )}
+      </div>
+
+      {job.summary && <p className="jb-summary">{job.summary}</p>}
+
+      <div className="jb-card-foot">
+        <span className="jb-posted">{posted}</span>
+        <a href={href} className="jb-btn jb-btn--primary jb-btn--sm">
+          View &amp; apply<span className="sr-only">: {job.jobTitle}</span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </a>
+      </div>
+    </li>
   );
 }

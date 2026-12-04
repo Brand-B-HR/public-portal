@@ -1,11 +1,16 @@
 import {
   CareersError,
+  EMPTY_FILTERS,
+  JobQuery,
   closingLabel,
   experienceLabel,
   fetchCareersPage,
   fetchPosting,
   submitApplication,
 } from '@/lib/careers';
+
+/** A first, unfiltered page: what a listing asks for before the visitor touches anything. */
+const FIRST_QUERY: JobQuery = { ...EMPTY_FILTERS, sort: 'closing', page: 1 };
 
 /**
  * The API client the careers and apply pages share.
@@ -46,7 +51,7 @@ describe('careers API client', () => {
         response(200, { businessName: 'Acme Apparels', careersSlug: 'acme-apparels', openings: [] }),
       );
 
-      const page = await fetchCareersPage('acme-apparels');
+      const page = await fetchCareersPage('acme-apparels', FIRST_QUERY);
 
       expect(page.businessName).toBe('Acme Apparels');
       expect(fetchSpy.mock.calls[0][0]).toContain('/api/public/careers/acme-apparels');
@@ -55,7 +60,7 @@ describe('careers API client', () => {
     it('escapes the slug it was given', async () => {
       fetchSpy.mockResolvedValue(response(200, { businessName: 'X', careersSlug: 'x', openings: [] }));
 
-      await fetchCareersPage('a b/c');
+      await fetchCareersPage('a b/c', FIRST_QUERY);
 
       // The slug comes out of a URL a stranger controls, so it is encoded rather than pasted into
       // a path where a slash would change which endpoint is called.
@@ -65,7 +70,7 @@ describe('careers API client', () => {
     it('reports an unknown employer as not found', async () => {
       fetchSpy.mockResolvedValue(response(404, { message: "This link doesn't match an employer." }));
 
-      await expect(fetchCareersPage('nobody')).rejects.toMatchObject({
+      await expect(fetchCareersPage('nobody', FIRST_QUERY)).rejects.toMatchObject({
         kind: 'notFound',
         message: "This link doesn't match an employer.",
       });
@@ -74,7 +79,7 @@ describe('careers API client', () => {
     it('reports a dropped connection as a network problem', async () => {
       fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
 
-      await expect(fetchCareersPage('acme')).rejects.toMatchObject({ kind: 'network' });
+      await expect(fetchCareersPage('acme', FIRST_QUERY)).rejects.toMatchObject({ kind: 'network' });
     });
   });
 
@@ -245,8 +250,14 @@ describe('experienceLabel', () => {
 });
 
 describe('closingLabel', () => {
-  const inDays = (days: number) =>
-    new Date(Date.now() + days * 86_400_000).toISOString();
+  // Midday of the day in question, not "now plus so many hours": the labels count calendar days,
+  // so an offset measured in hours says "tomorrow" when the suite happens to run near midnight.
+  const inDays = (days: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + Math.trunc(days));
+    date.setHours(12, 0, 0, 0);
+    return date.toISOString();
+  };
 
   it('says nothing for a role with no closing date', () => {
     expect(closingLabel(null)).toBeNull();

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Briefcase,
@@ -13,17 +13,18 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { BusinessLogo, JobCard, JobsSkeleton } from "@/components/jobs/JobCard";
+import { BusinessLogo, JobGridCard, JobsSkeleton } from "@/components/jobs/JobCard";
+import { Pager } from "@/components/jobs/Pager";
 import {
   CAREERS_PARAM,
   CareersError,
   CareersPage,
+  EMPTY_FILTERS,
   JobSort,
   ROLE_PARAM,
   SORT_OPTIONS,
   fetchCareersPage,
-  isClosingSoon,
-  sortJobs,
+  parseSort,
 } from "@/lib/careers";
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -39,29 +40,87 @@ const SEARCH_FROM = 4;
 
 const MISSING_EMPLOYER = "This link is missing the employer it belongs to.";
 
+/** How long typing settles before the page asks the server for a new page of roles. */
+const TYPING_SETTLES_MS = 300;
+
 type Result =
   | { key: string; page: CareersPage }
   | { key: string; error: string; kind: "notFound" | "network" };
 
+/** What the visitor has asked this page for: the search, the chips, the order and the page. */
+interface View {
+  query: string;
+  type: string;
+  soonOnly: boolean;
+  sort: JobSort;
+  page: number;
+}
+
+/** A careers page opens on what is closing soonest, which is what a candidate needs to see first. */
+const FIRST_SORT: JobSort = "closing";
+
 /**
  * A business's careers page: its logo and name, its open roles, and how applying works. The
- * employer is the `c` query parameter (see page.tsx for why it is not a path).
+ * employer is the `c` query parameter (see page.tsx for why it is not a path), and what the
+ * visitor asked for sits beside it (`q`, `type`, `soon`, `sort`, `page`) so that a filtered page
+ * of roles is a link an employer can paste into a post and a candidate can send on.
  */
 export default function CareersContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const careersSlug = searchParams.get(CAREERS_PARAM) ?? "";
 
-  // Each load is keyed by the employer and the retry count, so "loading" is simply "no result for
-  // this key yet" and nothing has to be reset synchronously when either changes.
+  const view: View = {
+    query: searchParams.get("q") ?? "",
+    type: searchParams.get("type") ?? "",
+    soonOnly: searchParams.get("soon") === "1",
+    sort: parseSort(searchParams.get("sort"), FIRST_SORT),
+    page: Math.max(1, Number(searchParams.get("page")) || 1),
+  };
+
+  /** Writes a view into the address bar; the employer stays, everything unasked for drops out. */
+  const navigate = (next: View) => {
+    const params = new URLSearchParams();
+    params.set(CAREERS_PARAM, careersSlug);
+    if (next.query) params.set("q", next.query);
+    if (next.type) params.set("type", next.type);
+    if (next.soonOnly) params.set("soon", "1");
+    if (next.sort !== FIRST_SORT) params.set("sort", next.sort);
+    if (next.page > 1) params.set("page", String(next.page));
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  };
+
+  // Each load is keyed by the employer, what was asked for and the retry count, so "loading" is
+  // simply "no result for this key yet" and nothing has to be reset synchronously when any change.
   const [attempt, setAttempt] = useState(0);
-  const key = `${careersSlug}#${attempt}`;
+
+  // Typing changes the address bar on every keystroke; it changes what we ask the server for only
+  // once the typing stops, so a search does not send one request per letter.
+  const [typed, setTyped] = useState(view.query);
+  useEffect(() => {
+    if (typed === view.query) return;
+    const timer = setTimeout(() => setTyped(view.query), TYPING_SETTLES_MS);
+    return () => clearTimeout(timer);
+  }, [view.query, typed]);
+
+  const key = `${careersSlug}#${attempt}#${JSON.stringify({ ...view, query: typed })}`;
   const [result, setResult] = useState<Result | null>(null);
+  const [busy, setBusy] = useState(true);
 
   useEffect(() => {
     if (!careersSlug) return;
     let active = true;
 
-    fetchCareersPage(careersSlug)
+    setBusy(true);
+    fetchCareersPage(careersSlug, {
+      ...EMPTY_FILTERS,
+      query: typed,
+      employmentType: view.type,
+      closingSoon: view.soonOnly,
+      sort: view.sort,
+      page: view.page,
+    })
       .then((page) => {
         // A candidate following a second link replaces this request; its answer must not land.
         if (active) setResult({ key, page });
@@ -74,6 +133,9 @@ export default function CareersContent() {
           error: known ? err.message : "We couldn't load these job openings.",
           kind: known && err.kind === "notFound" ? "notFound" : "network",
         });
+      })
+      .finally(() => {
+        if (active) setBusy(false);
       });
 
     return () => {
@@ -81,7 +143,9 @@ export default function CareersContent() {
     };
   }, [careersSlug, key]);
 
-  const page = result?.key === key && "page" in result ? result.page : null;
+  // The last page that loaded stays on screen while the next one is fetched, so narrowing a search
+  // dims the roles rather than blanking the page and throwing the scroll position away.
+  const page = result && "page" in result ? result.page : null;
 
   useEffect(() => {
     if (page) document.title = `Careers at ${page.businessName} | Brand B HR`;
@@ -91,9 +155,7 @@ export default function CareersContent() {
     return <CareersProblem kind="notFound" message={MISSING_EMPLOYER} />;
   }
 
-  if (!result || result.key !== key) return <CareersLoading />;
-
-  if ("error" in result) {
+  if (result?.key === key && "error" in result) {
     return (
       <CareersProblem
         kind={result.kind}
@@ -103,41 +165,43 @@ export default function CareersContent() {
     );
   }
 
-  return <CareersBoard page={result.page} />;
+  if (!page) return <CareersLoading />;
+
+  return <CareersBoard page={page} view={view} onView={navigate} busy={busy} />;
 }
 
-function CareersBoard({ page }: { page: CareersPage }) {
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState("");
-  const [soonOnly, setSoonOnly] = useState(false);
-  const [sort, setSort] = useState<JobSort>("newest");
+function CareersBoard({
+  page,
+  view,
+  onView,
+  busy,
+}: {
+  page: CareersPage;
+  view: View;
+  onView: (view: View) => void;
+  busy: boolean;
+}) {
   const rolesHeading = useRef<HTMLHeadingElement>(null);
 
   const openings = page.openings;
-  const count = openings.length;
+  // Everything this employer has open, whatever the search left: what the page is "about".
+  const count = page.totalOpenCount;
+  const matching = page.totalCount;
 
-  const types = useMemo(
-    () => [...new Set(openings.map((o) => o.employmentType).filter(Boolean))].sort(),
-    [openings],
-  );
-  const anySoon = openings.some((o) => isClosingSoon(o.closesAt));
+  const types = page.facets.employmentTypes.options;
+  const anySoon = page.facets.closingSoonCount > 0;
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matching = openings.filter(
-      (o) =>
-        (!q || `${o.jobTitle} ${o.summary ?? ""}`.toLowerCase().includes(q)) &&
-        (!type || o.employmentType === type) &&
-        (!soonOnly || isClosingSoon(o.closesAt)),
-    );
-    return sortJobs(matching, sort);
-  }, [openings, query, type, soonOnly, sort]);
+  // Any change to what is being looked for starts again at page one: page three of one search is
+  // not a page of the next one.
+  const ask = (changed: Partial<View>) => onView({ ...view, page: 1, ...changed });
 
+  const { query, type, soonOnly, sort } = view;
   const filtered = query.trim() !== "" || type !== "" || soonOnly;
-  const clearFilters = () => {
-    setQuery("");
-    setType("");
-    setSoonOnly(false);
+  const clearFilters = () => ask({ query: "", type: "", soonOnly: false });
+
+  const goToPage = (next: number) => {
+    onView({ ...view, page: next });
+    rolesHeading.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const onSearch = (event: FormEvent) => {
@@ -158,7 +222,7 @@ function CareersBoard({ page }: { page: CareersPage }) {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => ask({ query: e.target.value })}
                 placeholder="Search roles at this company"
               />
             </label>
@@ -190,7 +254,7 @@ function CareersBoard({ page }: { page: CareersPage }) {
             <>
               <div className="cp-roles-head">
                 <h2 id="cp-roles-title" ref={rolesHeading} tabIndex={-1}>
-                  Open roles <span>· {filtered ? `${shown.length} of ${count}` : count}</span>
+                  Open roles <span>· {filtered ? `${matching} of ${count}` : count}</span>
                 </h2>
                 {(types.length > 1 || anySoon || count > 1) && (
                   <div className="cp-tools">
@@ -200,23 +264,20 @@ function CareersBoard({ page }: { page: CareersPage }) {
                           type="button"
                           className="cp-chip"
                           aria-pressed={!type && !soonOnly}
-                          onClick={() => {
-                            setType("");
-                            setSoonOnly(false);
-                          }}
+                          onClick={() => ask({ type: "", soonOnly: false })}
                         >
                           All
                         </button>
                         {types.length > 1 &&
                           types.map((t) => (
                             <button
-                              key={t}
+                              key={t.value}
                               type="button"
                               className="cp-chip"
-                              aria-pressed={type === t}
-                              onClick={() => setType(type === t ? "" : t)}
+                              aria-pressed={type === t.value}
+                              onClick={() => ask({ type: type === t.value ? "" : t.value })}
                             >
-                              {t}
+                              {t.label}
                             </button>
                           ))}
                         {anySoon && (
@@ -224,7 +285,7 @@ function CareersBoard({ page }: { page: CareersPage }) {
                             type="button"
                             className="cp-chip"
                             aria-pressed={soonOnly}
-                            onClick={() => setSoonOnly(!soonOnly)}
+                            onClick={() => ask({ soonOnly: !soonOnly })}
                           >
                             Closing soon
                           </button>
@@ -234,7 +295,7 @@ function CareersBoard({ page }: { page: CareersPage }) {
                     {count > 1 && (
                       <label className="cp-chip cp-sort">
                         Sort
-                        <select value={sort} onChange={(e) => setSort(e.target.value as JobSort)}>
+                        <select value={sort} onChange={(e) => ask({ sort: e.target.value as JobSort })}>
                           {SORT_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>
                               {o.label}
@@ -247,7 +308,7 @@ function CareersBoard({ page }: { page: CareersPage }) {
                 )}
               </div>
 
-              {shown.length === 0 ? (
+              {openings.length === 0 ? (
                 <div className="jb-state">
                   <span className="jb-state-icon">
                     <SearchX size={28} aria-hidden="true" />
@@ -261,11 +322,21 @@ function CareersBoard({ page }: { page: CareersPage }) {
                   </div>
                 </div>
               ) : (
-                <ul className="cp-list">
-                  {shown.map((opening) => (
-                    <JobCard key={opening.slug} job={opening} href={applyHref(opening.slug)} />
-                  ))}
-                </ul>
+                <>
+                  <ul className="jb-grid" data-busy={busy}>
+                    {openings.map((opening) => (
+                      <JobGridCard key={opening.slug} job={opening} href={applyHref(opening.slug)} />
+                    ))}
+                  </ul>
+                  <Pager
+                    page={page.page}
+                    totalPages={page.totalPages}
+                    totalCount={matching}
+                    pageSize={page.pageSize}
+                    onGo={goToPage}
+                    noun="role"
+                  />
+                </>
               )}
             </>
           )}
@@ -314,7 +385,7 @@ function CareersBoard({ page }: { page: CareersPage }) {
 }
 
 function CareersHero({ page, compact }: { page: CareersPage; compact: boolean }) {
-  const count = page.openings.length;
+  const count = page.totalOpenCount;
 
   return (
     <section className="cp-hero" data-compact={compact}>
