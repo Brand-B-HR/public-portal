@@ -1,7 +1,8 @@
 "use client";
 
 import { Suspense } from "react";
-import ApplyContent from "./ApplyContent";
+import ApplyContent, { Shell } from "./ApplyContent";
+import { ApplySkeleton } from "@/components/Loading";
 import "../landing.css";
 import "./apply.css";
 
@@ -27,20 +28,19 @@ export default function ApplyPage() {
 }
 
 /**
- * The prerendered page, before the browser knows which role it is for. It has the shape of what
- * follows, so the page is already branded rather than blank while the role loads.
+ * The prerendered page, before the browser knows which role it is for.
+ *
+ * The same Shell and the same skeleton the client branch renders, so the handover from the
+ * prerendered page to the live one changes nothing on screen. Written out separately once, it
+ * drifted from the client's wording and lost its screen-reader announcement; sharing both leaves
+ * nowhere for that to happen again.
  */
 function ApplyFallback() {
   return (
-    <div className="lp ap">
-      <main className="ap-main">
-        <div className="ap-state" aria-busy="true">
-          <div className="ap-notice">
-            <h1>Loading this role…</h1>
-            <p>One moment while we fetch the job details.</p>
-          </div>
-        </div>
-      </main>
-    </div>
+    <Shell>
+      <div className="ap-state">
+        <ApplySkeleton />
+      </div>
+    </Shell>
   );
 }

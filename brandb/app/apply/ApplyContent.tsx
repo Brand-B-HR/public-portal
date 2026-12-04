@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { basePath } from "@/lib/portal";
+import { ApplySkeleton } from "@/components/Loading";
 import {
   CareersError,
   PublicPosting,
@@ -123,8 +124,8 @@ export default function ApplyContent() {
     <EmbedContext.Provider value={embedded}>
       {state.kind === "loading" && (
         <Shell>
-          <div className="ap-state" aria-busy="true">
-            <LoadingCard />
+          <div className="ap-state">
+            <ApplySkeleton />
           </div>
         </Shell>
       )}
@@ -656,16 +657,6 @@ function Notice({
   );
 }
 
-/** While the role loads: the shape of the page that is coming, rather than a bare screen. */
-function LoadingCard() {
-  return (
-    <div className="ap-notice">
-      <h1>Loading this role…</h1>
-      <p>One moment while we fetch the job details.</p>
-    </div>
-  );
-}
-
 /**
  * Whether this page is inside the embeddable widget rather than standing on its own.
  *
@@ -675,7 +666,7 @@ function LoadingCard() {
  */
 const EmbedContext = createContext(false);
 
-function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children }: { children: React.ReactNode }) {
   const embedded = useContext(EmbedContext);
 
   // Embedded, the page is a panel on somebody else's site: no bar, no footer, no page background,

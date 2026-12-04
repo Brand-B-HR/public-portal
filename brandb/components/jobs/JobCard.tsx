@@ -56,22 +56,6 @@ export function BusinessLogo({
   );
 }
 
-/** Grey placeholder cards shown while roles load. */
-export function JobsSkeleton({ label = "Loading jobs…" }: { label?: string }) {
-  return (
-    <div className="jb-skeletons" role="status">
-      <span className="sr-only">{label}</span>
-      {[0, 1, 2].map((n) => (
-        <div key={n} className="jb-skel" aria-hidden="true">
-          <i style={{ width: "40%" }} />
-          <i style={{ width: "65%", height: 16 }} />
-          <i style={{ width: "90%" }} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
  * One role as a self-contained card for a grid of roles. `business` adds a logo and name linking
  * to that business's careers page: the jobs board passes it, since it mixes businesses in one

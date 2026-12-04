@@ -13,7 +13,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { BusinessLogo, JobGridCard, JobsSkeleton } from "@/components/jobs/JobCard";
+import { BusinessLogo, JobGridCard } from "@/components/jobs/JobCard";
+import { JobsSkeleton } from "@/components/Loading";
 import { Pager } from "@/components/jobs/Pager";
 import {
   CAREERS_PARAM,

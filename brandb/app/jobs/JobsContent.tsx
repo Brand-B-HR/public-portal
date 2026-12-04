@@ -16,7 +16,8 @@ import {
 
 import DemoLink from "@/components/landing/DemoLink";
 import PortalLink from "@/components/landing/PortalLink";
-import { JobGridCard, JobsSkeleton } from "@/components/jobs/JobCard";
+import { JobGridCard } from "@/components/jobs/JobCard";
+import { JobsSkeleton } from "@/components/Loading";
 import { Pager } from "@/components/jobs/Pager";
 import {
   CAREERS_PARAM,
