@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, useReducer } from 'react';
 
 import CareersContent from '@/app/careers/CareersContent';
-import { CareersError, CareersPage, EMPTY_FACETS, JobQuery, isClosingSoon } from '@/lib/careers';
+import {
+  CareersError,
+  CareersPage,
+  DEFAULT_PAGE_SIZE,
+  EMPTY_FACETS,
+  JobQuery,
+  isClosingSoon,
+} from '@/lib/careers';
 
 /**
  * A stand-in for the address bar. The page now keeps the search, the chips, the order and the page
@@ -66,7 +73,7 @@ const page = (over: Partial<CareersPage> = {}): CareersPage => {
     totalCount: 0,
     totalOpenCount: 0,
     page: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
     totalPages: 1,
     facets: EMPTY_FACETS,
     ...over,
@@ -115,7 +122,6 @@ describe('CareersContent', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Careers at Acme Apparels' })).toBeInTheDocument();
     expect(screen.getByText('Senior Accountant')).toBeInTheDocument();
-    expect(screen.getByText('Own the month-end close.')).toBeInTheDocument();
     expect(screen.getByText('5–10 years')).toBeInTheDocument();
   });
 
@@ -194,19 +200,6 @@ describe('CareersContent', () => {
     fireEvent.error(document.querySelector('img[src="https://cdn.test/broken.png"]')!);
 
     expect(await screen.findByText('AA')).toBeInTheDocument();
-  });
-
-  it('omits the summary for a role that has no description', async () => {
-    fetchCareersPage.mockResolvedValue(
-      page({
-        openings: [{ ...page().openings[0], summary: null }],
-      }),
-    );
-
-    render(<CareersContent />);
-
-    await screen.findByText('Senior Accountant');
-    expect(screen.queryByText('Own the month-end close.')).not.toBeInTheDocument();
   });
 
   it('offers a retry when the openings could not be loaded', async () => {

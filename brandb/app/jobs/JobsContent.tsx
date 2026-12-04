@@ -221,7 +221,7 @@ export default function JobsContent() {
             onClick={() => setFiltersOpen((open) => !open)}
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
-            Filters
+            Filters &amp; sort
             {panelFilterCount > 0 && <span className="jb-count-badge">{panelFilterCount}</span>}
           </button>
           <button type="submit" className="jb-btn jb-btn--primary">
@@ -259,11 +259,11 @@ export default function JobsContent() {
 
         {!firstLoad && !error && data && (
           <div className="jb-layout">
-            <aside id="jb-filters" className="jb-filters" aria-label="Filters" data-open={filtersOpen}>
+            <aside id="jb-filters" className="jb-filters" aria-label="Filters & sort" data-open={filtersOpen}>
               <div className="jb-filters-head">
                 <strong>
                   <SlidersHorizontal size={18} aria-hidden="true" />
-                  Filters
+                  Filters &amp; sort
                 </strong>
                 {panelFilterCount > 0 && (
                   <button
@@ -275,6 +275,21 @@ export default function JobsContent() {
                   </button>
                 )}
               </div>
+
+              {/* Order sits with the filters rather than over the grid: both change what the
+                  server is asked for, and on a phone that puts every such control in one place. */}
+              {data.totalOpenCount > 1 && (
+                <label className="jb-sort">
+                  <span>Sort by</span>
+                  <select value={sort} onChange={(e) => navigate(filters, parseSort(e.target.value))}>
+                    {SORT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <FilterGroup
                 legend="Job type"
@@ -325,14 +340,17 @@ export default function JobsContent() {
             </aside>
 
             <section ref={results} className="jb-results" aria-label="Results" aria-busy={busy}>
-              <div className="jb-results-head">
-                <p className="jb-total" aria-live="polite">
-                  <strong>
-                    {total} open {total === 1 ? "role" : "roles"}
-                  </strong>
-                  {total > 0 &&
-                    ` at ${data.businessCount} ${data.businessCount === 1 ? "business" : "businesses"}`}
-                </p>
+              {/* The pager below the grid gives the count in print; this is the same sentence
+                  for a screen reader, which otherwise hears nothing when a filter changes. */}
+              <p className="sr-only" aria-live="polite">
+                {total} open {total === 1 ? "role" : "roles"}
+                {total > 0 &&
+                  ` at ${data.businessCount} ${data.businessCount === 1 ? "business" : "businesses"}`}
+              </p>
+
+              {/* Only drawn when something is filtered: an empty row would leave a gap above the
+                  grid, since the results column spaces its children apart. */}
+              {chips.length > 0 && (
                 <div className="jb-chips">
                   {chips.map((chip) => (
                     <button
@@ -352,19 +370,7 @@ export default function JobsContent() {
                     </button>
                   )}
                 </div>
-                {total > 1 && (
-                  <label className="jb-sort">
-                    Sort by
-                    <select value={sort} onChange={(e) => navigate(filters, parseSort(e.target.value))}>
-                      {SORT_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
+              )}
 
               {total === 0 ? (
                 <div className="jb-state">

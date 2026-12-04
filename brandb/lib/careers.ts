@@ -404,8 +404,11 @@ export const EMPTY_FACETS: ListingFacets = {
   unfilteredCount: 0,
 };
 
-/** Roles per page. The server decides; this is what we ask for and what we assume it used. */
-export const DEFAULT_PAGE_SIZE = 20;
+/**
+ * Roles per page. The server decides; this is what we ask for and what we assume it used. Nine
+ * fills the card grid exactly three rows deep at every width it lays out at.
+ */
+export const DEFAULT_PAGE_SIZE = 9;
 
 /** Everything a listing request carries: what to match, how to order it, and which page. */
 export interface JobQuery extends JobFilters {

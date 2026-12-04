@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import JobsContent from '@/app/jobs/JobsContent';
 import { pageNumbers } from '@/components/jobs/Pager';
-import { EMPTY_FACETS, JobListing, JobsPage, postedLabel } from '@/lib/careers';
+import { DEFAULT_PAGE_SIZE, EMPTY_FACETS, JobListing, JobsPage, postedLabel } from '@/lib/careers';
 
 const searchParams = { current: new URLSearchParams() };
 const replace = vi.fn();
@@ -55,8 +55,8 @@ const boardPage = (over: Partial<JobsPage> = {}): JobsPage => {
     totalOpenCount: total,
     businessCount: new Set(listed.map((j) => j.careersSlug)).size,
     page: 1,
-    pageSize: 20,
-    totalPages: Math.max(1, Math.ceil(total / 20)),
+    pageSize: DEFAULT_PAGE_SIZE,
+    totalPages: Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE)),
     facets: {
       ...EMPTY_FACETS,
       employmentTypes: { allCount: total, options: [{ value: 'Permanent', label: 'Permanent', count: total }] },
@@ -99,8 +99,6 @@ describe('JobsContent', () => {
       'Acme Apparels',
       'Zen Logistics',
     ]);
-    expect(screen.getByText('3 open roles')).toBeInTheDocument();
-
     const links = screen.getAllByRole('link', { name: /view & apply/i });
     expect(links[0]).toHaveAttribute('href', expect.stringContaining('&src=portal'));
   });
@@ -153,7 +151,7 @@ describe('JobsContent', () => {
 
     const permanent = await screen.findByText('Permanent', { selector: '.jb-opt span' });
     expect(permanent.parentElement).toHaveTextContent('31');
-    expect(screen.getByText('40 open roles')).toBeInTheDocument();
+    expect(screen.getByText(/of 40 roles/)).toBeInTheDocument();
   });
 
   it('shows the error when the board cannot load, and retries', async () => {
@@ -163,7 +161,7 @@ describe('JobsContent', () => {
 
     expect(await screen.findByText('We couldn’t load the jobs')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /try again/i }));
-    expect(await screen.findByText('3 open roles')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Senior Accountant' })).toBeInTheDocument();
     expect(fetchJobs).toHaveBeenCalledTimes(2);
   });
 
@@ -175,6 +173,28 @@ describe('JobsContent', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove filter: No experience needed' }));
     expect(replace).toHaveBeenCalledWith('/jobs/?b=acme', { scroll: false });
+  });
+
+  it('sorts from inside the filter panel', async () => {
+    fetchJobs.mockResolvedValue(boardPage());
+
+    render(<JobsContent />);
+
+    // Sorting is one of the filter controls now, not a separate thing floating over the grid.
+    const panel = within(await screen.findByRole('complementary', { name: 'Filters & sort' }));
+    await userEvent.selectOptions(panel.getByRole('combobox'), 'title');
+
+    expect(replace).toHaveBeenCalledWith('/jobs/?sort=title', { scroll: false });
+  });
+
+  it('keeps the chips out of the results column until something is filtered', async () => {
+    fetchJobs.mockResolvedValue(boardPage());
+
+    const { container } = render(<JobsContent />);
+
+    await screen.findByRole('heading', { name: 'Senior Accountant' });
+    // An empty chip row would space the grid away from the top of the column for no reason.
+    expect(container.querySelector('.jb-chips')).toBeNull();
   });
 
   it('says a search matched nothing without claiming the board is empty', async () => {
@@ -200,7 +220,7 @@ describe('JobsContent', () => {
 
       render(<JobsContent />);
 
-      await screen.findByText('3 open roles');
+      await screen.findByRole('heading', { name: 'Senior Accountant' });
       expect(screen.queryByRole('navigation', { name: /pages/i })).not.toBeInTheDocument();
     });
 

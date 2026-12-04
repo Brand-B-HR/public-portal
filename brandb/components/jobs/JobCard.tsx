@@ -131,8 +131,6 @@ export function JobGridCard({
         )}
       </div>
 
-      {job.summary && <p className="jb-summary">{job.summary}</p>}
-
       <div className="jb-card-foot">
         <span className="jb-posted">{posted}</span>
         <a href={href} className="jb-btn jb-btn--primary jb-btn--sm">

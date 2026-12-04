@@ -57,6 +57,18 @@ describe('careers API client', () => {
       expect(fetchSpy.mock.calls[0][0]).toContain('/api/public/careers/acme-apparels');
     });
 
+    it('asks for nine roles a page', async () => {
+      fetchSpy.mockResolvedValue(
+        response(200, { businessName: 'Acme Apparels', careersSlug: 'acme-apparels', openings: [] }),
+      );
+
+      await fetchCareersPage('acme-apparels', FIRST_QUERY);
+
+      // The page size goes with every request rather than being left to the server's own default,
+      // so the portal and the API can be deployed in either order without the grid changing shape.
+      expect(fetchSpy.mock.calls[0][0]).toContain('pageSize=9');
+    });
+
     it('escapes the slug it was given', async () => {
       fetchSpy.mockResolvedValue(response(200, { businessName: 'X', careersSlug: 'x', openings: [] }));
 
