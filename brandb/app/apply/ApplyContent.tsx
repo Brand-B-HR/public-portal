@@ -276,8 +276,12 @@ function ApplyForm({
               <span>Your reference</span>
               <strong>{reference}</strong>
             </span>
+            {/* No status page and no sign-in exist, so this says what the reference is for and
+                stops short of inviting a candidate to chase an application they cannot track. The
+                address is named because that email is the only copy that outlives this tab. */}
             <span className="ap-ref-note">
-              Keep this reference if you need to follow up about your application.
+              A copy is on its way to {email.trim()} — keep it for your records. There is nothing to
+              sign in to and no status to check.
             </span>
           </Notice>
         </div>
@@ -522,8 +526,8 @@ function ApplyForm({
                 </li>
                 <li>
                   <div>
-                    <strong>Get your reference</strong>
-                    <p>Shown as soon as it is received — keep it to follow up.</p>
+                    <strong>See it arrived</strong>
+                    <p>A reference appears on screen, and by email, the moment it is received.</p>
                   </div>
                 </li>
                 <li>

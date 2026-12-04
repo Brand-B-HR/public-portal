@@ -219,9 +219,14 @@ describe('ApplyContent', () => {
       await user.click(screen.getByRole('button', { name: /send application/i }));
 
       expect(await screen.findByText('Application received')).toBeInTheDocument();
-      // The reference is the only thing a candidate can quote when following up, so it is shown
-      // rather than only mentioned.
+      // The reference is a receipt and nothing more: the screen it appears on is the only place
+      // it exists, so it is printed rather than merely mentioned.
       expect(screen.getByText('ABC12345')).toBeInTheDocument();
+      // There is no status page and no sign-in, so the page must not send a candidate looking
+      // for one. It does promise the emailed copy, which is the only record that outlives the tab,
+      // and names the address it went to so a typo is visible while it still matters.
+      expect(screen.getByText(/nothing to\s+sign in to/i)).toBeInTheDocument();
+      expect(screen.getByText(/ruwan@example\.com/)).toBeInTheDocument();
       expect(submitApplication).toHaveBeenCalledWith(
         'abc123',
         expect.objectContaining({ fullName: 'Ruwan Perera', consentGiven: true }),
